@@ -11,6 +11,18 @@ step() { printf '\n== %s\n' "$1"; }
 step "Maven: format, style, static analysis, architecture, tests, coverage"
 ./mvnw -B clean verify
 
+step "Dependency vulnerability scan (OWASP, ADR-025)"
+# Needs the NVD data, which downloads slowly without a key, so it runs only where NVD_API_KEY is set (CI does).
+# A missing key is said out loud here, not passed over silently.
+if [ -n "${NVD_API_KEY:-}" ]; then
+  ./mvnw -B -Powasp org.owasp:dependency-check-maven:13.0.0:aggregate
+elif [ "${CI:-}" = "true" ]; then
+  echo "the dependency scan cannot run in CI without the NVD_API_KEY repository secret" >&2
+  exit 1
+else
+  echo "OWASP scan skipped locally: NVD_API_KEY is not set. CI runs it and fails without the key."
+fi
+
 step "OpenAPI diff"
 # Enforced inside the Maven build: each service's OpenApiSnapshotIT compares its generated spec with
 # docs/openapi/<service>.json.
@@ -49,5 +61,8 @@ if [ "${health}" != "healthy" ]; then
   exit 1
 fi
 bash scripts/smoke.sh
+
+step "Load smoke (budgets, not throughput)"
+bash scripts/load-smoke.sh
 
 printf '\nverify.sh: all applicable gates passed\n'

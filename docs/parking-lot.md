@@ -73,3 +73,6 @@ Ideas that are outside the current milestone (CLAUDE.md workflow rule 8, PLAN 21
 | M9a | Staff tokens on customer endpoints | The customer-only routes refuse anonymous callers (`RouteAccessIT`), and payment pay refuses staff (`PaymentFlowIT`). A test that a staff token is refused on every customer claim route is not written. |
 | M9a | Personal data in exception messages is reviewed by hand | The log tests cover the flows that exist. Nothing checks new exception messages automatically. |
 | M9a | Retention and deletion rules | `docs/data-protection.md` lists the open decisions. No retention job or erasure path exists. |
+| M9b | common-messaging has little coverage margin | At 85.9% it clears the 85% floor by 0.9 points. Its uncovered lines are mostly the auto-configuration wiring, which needs a Spring context test. Add one when that code next changes (ADR-024). |
+| M9b | The OWASP scan needs the owner's NVD key | `NVD_API_KEY` must be created as a repository secret before CI's verify step can pass (ADR-025). Until then every CI run fails by design. |
+| M9b | The load smoke measures budgets, not capacity | It shows the gateway sheds load with 429s and stays up, with p95 under a budget. It does not measure how many requests the platform can take. A capacity test needs its own environment and is not planned yet. |
