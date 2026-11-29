@@ -19,7 +19,11 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      # The dependency scan (ADR-025) needs the NVD key. verify.sh fails in CI without it, so the scan
+      # cannot be skipped by accident.
       - run: bash scripts/verify.sh
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
   dependency-review:
     name: Dependency review (pull requests)
