@@ -501,4 +501,13 @@ for TYPE in UserRegistered PremiumPaid ClaimApproved PayoutFailed PayoutSucceede
   await_notified "$BUYER_ID" "$TYPE" && echo "the buyer has a $TYPE notification" || fail "the buyer has a $TYPE notification"
 done
 
+step "framework errors carry a stable code (M9a)"
+BAD=$(call 400 "$BASE/api/v1/auth/register" -H "$JSON" --data-binary '{not json') \
+  && [ "$(field "$BAD" code)" = "VALIDATION_FAILED" ] && echo "malformed JSON answers VALIDATION_FAILED" \
+  || fail "malformed JSON answers VALIDATION_FAILED"
+MISSING=$(call 404 "$BASE/api/v1/auth/no-such-thing" -H "Authorization: Bearer $ADMIN_TOKEN") \
+  && [ "$(field "$MISSING" code)" = "NOT_FOUND" ] && echo "an unknown path answers NOT_FOUND" \
+  || fail "an unknown path answers NOT_FOUND"
+call 404 "$BASE/internal/policies/1" > /dev/null && echo "/internal is not routed through the gateway" || fail "/internal is not routed through the gateway"
+
 printf '\nsmoke.sh: all steps passed\n'

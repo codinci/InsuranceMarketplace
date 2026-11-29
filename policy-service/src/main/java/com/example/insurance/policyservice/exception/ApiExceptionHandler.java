@@ -3,6 +3,8 @@ package com.example.insurance.policyservice.exception;
 import com.example.insurance.common.problem.Problems;
 import java.util.List;
 import java.util.Map;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +21,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** Every controller failure becomes RFC 7807 with a stable {@code code} (common-starter format). */
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class ApiExceptionHandler {
 
   @ExceptionHandler(PlanInvalidException.class)

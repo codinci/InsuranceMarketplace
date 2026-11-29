@@ -1,0 +1,27 @@
+# ADR-023: security hardening: error codes, route checks, log safety and public API docs
+
+- **Status:** Accepted (2026-11-29). Implemented in M9a.
+- **Context:** PLAN section 12 and milestone M9 call for a security checklist suite, complete ProblemDetail codes, and isolation across every endpoint. An audit at the start of M9 found that most isolation and ownership behaviour was already tested. It also found gaps: no catch-all error handler in any service (an unexpected failure returned Spring's default body with no `code`), framework failures such as malformed JSON, unknown routes and wrong methods falling through in auth-service, no check that a new endpoint is listed and protected, no test that logs never carry personal data, and no record of the decision to keep the API docs public.
+
+## Decision
+
+1. **One shared fallback for framework errors.** `CommonErrorHandler` in common-starter maps Spring's own failures to stable codes: `INTERNAL_ERROR` (500), `VALIDATION_FAILED` (400), `MISSING_PART` (400), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406), `UNSUPPORTED_MEDIA_TYPE` (415), and the security codes `UNAUTHENTICATED` and `FORBIDDEN`. It is registered by `CommonWebAutoConfiguration`, and it runs last (`LOWEST_PRECEDENCE`). The security failures (401 and 403, raised from a service) live in `SecurityErrorHandler`, ordered one step ahead of it, and it is registered only where Spring Security is on the classpath. Two advices at the same order would let the catch-all answer first; notification-service has no security, so it must not load that class at all. Each service's own `ApiExceptionHandler` runs first (`HIGHEST_PRECEDENCE`), so a service's specific code always wins.
+2. **Data-layer conflicts stay in the services.** common-starter does not depend on Spring's data or validation packages. auth-service maps `DataIntegrityViolationException` and optimistic-lock failures to `CONFLICT` (409). `EMAIL_TAKEN` keeps its meaning for a duplicate that is detected before the write.
+3. **Unexpected errors are logged, not returned.** The response says "Something went wrong" with the code and no message. The log line carries the stack trace. Exception messages therefore must not hold personal data (see decision 5).
+4. **Every route is listed, and protected routes refuse anonymous callers.** Each service has `src/test/resources/security/routes.txt`, one line per endpoint: method, path with `{}` for variables, and the roles allowed. `RouteAccessIT` fails if the application maps a route the file does not list, or the file lists a route that is no longer mapped. It also checks that every route not marked `PUBLIC` answers 401 to an anonymous call. The role check beyond "anonymous" is still per-endpoint tests (`ReviewScopeIT`, `CustomerOwnershipIT`, and similar).
+5. **Logs carry no personal data, and this is tested.** `LogSafetyIT` in auth-service records every log event during register and login, and fails if the password or email appears in the message, the arguments or the structured key-values. policy-service has the same check for a profile save (national ID and phone). A document download writes one structured line on the `audit` logger: claim id, document id, actor id and role. It never writes the presigned link.
+6. **Swagger UI and the API docs stay public in every environment.** This is a portfolio project, and a reviewer must be able to read the API by running it. PLAN section 12 asked for "disabled or protected in production". That is recorded here as a deliberate change. A real deployment that wants the docs hidden needs a change to the security configuration and to the gateway's `permitAll` rules. That switch is not built, and the runbook says so.
+7. **The gateway never routes `/internal/**`.** An unrouted path answers 404 with `NOT_FOUND` whether or not a token is sent (`GatewayIT`). The stronger guarantee is that the path cannot be reached at all, so the security chain does not need to be the only defence.
+8. **Double submit is decided by the database.** Two parallel submits of one draft give one 200 and one 409, one `ClaimSubmitted` outbox row, and one DRAFT to SUBMITTED history row (`ClaimSubmitConcurrencyIT`). The existing state-machine check and `@Version` were enough, so no extra lock was added.
+
+## Consequences
+
+- A new framework failure gets a code by default. A new service-specific error still needs an entry in its `ErrorCode` enum, in `docs/error-codes.md`, and that file is checked by `ErrorCodesDocumentedTest` in each service.
+- A new endpoint fails the build until it has a line in its service's `routes.txt`. Its roles are then documented, and a protected route must refuse anonymous callers.
+- Service code must keep personal data out of exception messages and log arguments. The tests above cover the flows that exist today; they do not replace review when a new flow is added.
+
+## Alternatives rejected
+
+- **A catch-all handler in each service.** Four copies of the same mapping would drift. A shared one in common-starter with explicit ordering is one definition.
+- **Hide Swagger with a profile now.** That would make the reviewer's experience depend on running the right profile. It is still possible later, and the runbook records how it would be done.
+- **Pessimistic locking on submit.** It would serialise every submit to fix a race that the unique state transition already prevents. Revisit only if the test shows a lost update.

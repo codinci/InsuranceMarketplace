@@ -1,0 +1,21 @@
+# Every route of this service, with who may call it (PLAN section 4, M9a).
+# Format: METHOD PATTERN ROLES. Path variables are written as {}.
+# PUBLIC means no token is needed; anything else must refuse an anonymous caller.
+# RouteAccessIT fails when a route is missing from this file, or listed here but no longer mapped.
+GET /api/v1/insurers PUBLIC
+GET /api/v1/insurers/{}/plans PUBLIC
+GET /api/v1/plans/{} PUBLIC
+POST /api/v1/admin/insurers ADMIN
+POST /api/v1/admin/insurers/{}/plans/import ADMIN
+POST /api/v1/admin/plans/{}/publish ADMIN
+POST /api/v1/admin/plans/{}/retire ADMIN
+GET /api/v1/admin/plans ADMIN
+GET /api/v1/me/profile CUSTOMER
+PUT /api/v1/me/profile CUSTOMER
+POST /api/v1/quotes CUSTOMER
+GET /api/v1/quotes/{} CUSTOMER
+POST /api/v1/policies CUSTOMER
+GET /api/v1/policies CUSTOMER
+GET /api/v1/policies/{} CUSTOMER
+POST /api/v1/policies/{}/cancel CUSTOMER
+GET /internal/policies/{} SERVICE
