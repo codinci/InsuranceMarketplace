@@ -244,6 +244,14 @@ Times are UTC. A lock frees itself at `lock_until` (at most ten minutes after a 
 
 **Logs never carry personal data (tested).** A national ID, phone, password, email or request body must not appear in a log line. `LogSafetyIT` checks registration, login and a profile save. Keep personal data out of exception messages too, because an unexpected error is logged with its stack trace.
 
+## Quality gates (M9b)
+
+**Coverage (ADR-024).** Every module must reach 85% line coverage. The `rules`, `statemachine`, `adjudication` and `rating` packages must reach 90% line and 85% branch. A failure names the module or package and the figure. To see the numbers, open `<module>/target/site/jacoco/index.html` after `./mvnw verify`.
+
+**Dependency scan (ADR-025).** `scripts/verify.sh` runs the OWASP scan when `NVD_API_KEY` is set. CI needs that key as a repository secret named `NVD_API_KEY`; without it the CI run fails by design. Locally, without the key, the scan is skipped with a message. The scan fails at CVSS 7 or higher. A finding is fixed by upgrading the dependency. If it does not apply, add a suppression to `config/owasp-suppressions.xml` with the CVE id, the reason and the decision-maker, and record it in an ADR.
+
+**Load smoke.** `scripts/load-smoke.sh` runs after the smoke script against the running stack. It sends 200 parallel reads to the catalogue through the gateway and checks budgets: no 5xx or connection failure, only 200 and 429 answers, a p95 latency under 1000 ms, and at least one 200. A 429 is the gateway's rate limit (2 requests a second, bursts of 100) working as designed. To change the budgets for one run, set `LOAD_REQUESTS`, `LOAD_PARALLEL` or `LOAD_P95_MS`.
+
 ## Troubleshooting
 
 - **A service shows "unhealthy" or "starting" for a long time:** `docker compose logs <service>`. Kafka and SeaweedFS can take 30-60 seconds on first start.
