@@ -3,8 +3,12 @@ package com.example.insurance.auth.exception;
 import com.example.insurance.common.problem.Problems;
 import java.util.List;
 import java.util.Map;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -14,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * code}.
  */
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class ApiExceptionHandler {
 
   @ExceptionHandler(ApiException.class)
@@ -28,6 +33,15 @@ public class ApiExceptionHandler {
             .map(error -> Map.of("field", error.getField(), "message", error.getDefaultMessage()))
             .toList();
     return problem(ErrorCode.VALIDATION_FAILED, "The request is not valid.", fields);
+  }
+
+  /** Two requests raced on the same row or unique key (for example two sign-ups for one email). */
+  @ExceptionHandler({
+    DataIntegrityViolationException.class,
+    ObjectOptimisticLockingFailureException.class
+  })
+  ResponseEntity<ProblemDetail> handleConflict(Exception ex) {
+    return problem(ErrorCode.CONFLICT, "The record was changed at the same time. Try again.", null);
   }
 
   static ResponseEntity<ProblemDetail> problem(
