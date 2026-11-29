@@ -1,0 +1,23 @@
+# Every route of this service, with who may call it (PLAN section 4, M9a).
+# Format: METHOD PATTERN ROLES. Path variables are written as {}.
+# PUBLIC means no token is needed; anything else must refuse an anonymous caller.
+# RouteAccessIT fails when a route is missing from this file, or listed here but no longer mapped.
+# Staff routes are scoped by the token's insurerId inside the service; ReviewScopeIT covers that.
+POST /api/v1/claims CUSTOMER
+PUT /api/v1/claims/{} CUSTOMER
+POST /api/v1/claims/{}/submit CUSTOMER
+POST /api/v1/claims/{}/withdraw CUSTOMER
+POST /api/v1/claims/{}/respond CUSTOMER
+GET /api/v1/claims CUSTOMER
+GET /api/v1/claims/{} CUSTOMER,ADJUSTER,ADMIN
+GET /api/v1/claims/{}/history CUSTOMER,ADJUSTER,ADMIN
+GET /api/v1/claims/{}/documents CUSTOMER,ADJUSTER,ADMIN
+POST /api/v1/claims/{}/documents CUSTOMER
+GET /api/v1/claims/{}/documents/{}/download-url CUSTOMER,ADJUSTER,ADMIN
+GET /api/v1/claims/policies CUSTOMER
+GET /api/v1/claims/policies/{} CUSTOMER
+GET /api/v1/claims/queue ADJUSTER,ADMIN
+POST /api/v1/claims/{}/start-review ADJUSTER,ADMIN
+POST /api/v1/claims/{}/request-info ADJUSTER,ADMIN
+POST /api/v1/claims/{}/approve ADJUSTER,ADMIN
+POST /api/v1/claims/{}/reject ADJUSTER,ADMIN

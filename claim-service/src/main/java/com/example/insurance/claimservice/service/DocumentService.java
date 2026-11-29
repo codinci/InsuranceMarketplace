@@ -13,6 +13,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,9 @@ public class DocumentService {
 
   /** Upper bound per claim, so a claim cannot be used as storage (CLAUDE.md uploads). */
   static final int MAX_DOCUMENTS = 10;
+
+  /** Shares the {@code audit} logger with StaffAudit. Identifiers only, never the link itself. */
+  private static final Logger AUDIT = LoggerFactory.getLogger("audit");
 
   private static final String DOC_TYPE_PATTERN = "^[A-Z][A-Z_]{1,39}$";
 
@@ -118,6 +123,14 @@ public class DocumentService {
             .findByIdAndClaimId(documentId, claimId)
             .orElseThrow(() -> new ApiException(ErrorCode.DOCUMENT_NOT_FOUND, "No such document."));
     Instant now = clock.instant();
+    AUDIT
+        .atInfo()
+        .addKeyValue("event", "document_download")
+        .addKeyValue("claimId", claimId)
+        .addKeyValue("documentId", documentId)
+        .addKeyValue("actorId", actor.userId())
+        .addKeyValue("role", actor.role())
+        .log("Document download link issued.");
     return new DownloadUrlView(
         storage.presignedDownload(document.getObjectKey(), properties.presignTtl()).toString(),
         now.plus(properties.presignTtl()));
