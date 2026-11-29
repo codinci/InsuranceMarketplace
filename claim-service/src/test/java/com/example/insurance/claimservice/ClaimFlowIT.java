@@ -323,6 +323,9 @@ class ClaimFlowIT extends AbstractClaimIT {
     assertThat(submit(intruder, claimId).getResponse().getStatus()).isEqualTo(404);
     assertThat(withdraw(intruder, claimId).getResponse().getStatus()).isEqualTo(404);
     assertThat(uploadPdf(intruder, claimId, "RECEIPT").getResponse().getStatus()).isEqualTo(404);
+    assertThat(
+            send(post("/api/v1/claims/{id}/respond", claimId), intruder).getResponse().getStatus())
+        .isEqualTo(404);
 
     MvcResult list = send(get("/api/v1/claims"), intruder);
     assertThat(list.getResponse().getContentAsString()).doesNotContain(claimId);

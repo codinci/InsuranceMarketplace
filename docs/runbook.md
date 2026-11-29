@@ -232,6 +232,18 @@ MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d policy_d
 
 Times are UTC. A lock frees itself at `lock_until` (at most ten minutes after a crash), so a stuck row needs no manual fix.
 
+## Security checks (M9a)
+
+**API docs are public (ADR-023).** Swagger UI and the OpenAPI specs are served in every environment, so a reviewer can read the API by running it. A real deployment that wants them hidden needs a change to the security configuration and the gateway's `permitAll` rules. That switch is not built yet.
+
+**Find where an error code is defined.** Each service's `ErrorCode` enum lists its own codes, and `docs/error-codes.md` lists every code and its meaning. Framework failures (malformed JSON, an unknown path, a wrong method) use the shared codes listed under "Shared codes" in that file, from `CommonErrorHandler` in common-starter.
+
+**Check which routes need a token.** Each service's `src/test/resources/security/routes.txt` lists every route with the roles allowed, and `RouteAccessIT` fails when that list and the app disagree. When you add an endpoint, add its line to the file in the same change.
+
+**Find document downloads in the logs.** Each download writes one line on the `audit` logger with `event=document_download`, the claim id, the document id, the actor id and the role. The download link is never logged, so the line is safe to keep.
+
+**Logs never carry personal data (tested).** A national ID, phone, password, email or request body must not appear in a log line. `LogSafetyIT` checks registration, login and a profile save. Keep personal data out of exception messages too, because an unexpected error is logged with its stack trace.
+
 ## Troubleshooting
 
 - **A service shows "unhealthy" or "starting" for a long time:** `docker compose logs <service>`. Kafka and SeaweedFS can take 30-60 seconds on first start.

@@ -135,6 +135,22 @@ class GatewayIT extends AbstractGatewayIT {
   }
 
   @Test
+  void internalPathsAreNotRoutedForAnAnonymousCallerEither() {
+    // The gateway has no route for /internal, so the answer is 404 whether or not a token is sent.
+    client
+        .get()
+        .uri("/internal/policies/1")
+        .exchange()
+        .expectStatus()
+        .isNotFound()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("NOT_FOUND");
+    client.post().uri("/internal/service-token").exchange().expectStatus().isNotFound();
+    client.post().uri("/internal/payments").exchange().expectStatus().isNotFound();
+  }
+
+  @Test
   void internalPathsAreNotFoundEvenWithAValidToken() {
     client
         .get()

@@ -1,0 +1,12 @@
+# Every route of this service, with who may call it (PLAN section 4, M9a).
+# Format: METHOD PATTERN ROLES. Path variables are written as {}.
+# PUBLIC means no token is needed; anything else must refuse an anonymous caller.
+# RouteAccessIT fails when a route is missing from this file, or listed here but no longer mapped.
+POST /api/v1/auth/register PUBLIC
+POST /api/v1/auth/login PUBLIC
+POST /api/v1/auth/refresh PUBLIC
+POST /api/v1/auth/logout PUBLIC
+GET /api/v1/auth/me CUSTOMER,ADJUSTER,ADMIN
+POST /api/v1/admin/users ADMIN
+POST /internal/service-token PUBLIC
+GET /.well-known/jwks.json PUBLIC
