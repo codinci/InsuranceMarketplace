@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import com.example.insurance.gateway.support.TestTokens;
+import java.net.URI;
+import java.net.URISyntaxException;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -26,6 +29,7 @@ class GatewayIT extends AbstractGatewayIT {
   private static final String CORRELATION = "X-Correlation-Id";
 
   @Autowired WebTestClient client;
+  @LocalServerPort int port;
 
   @Test
   void aRouteReachesItsServiceAndKeepsThePath() {
@@ -294,6 +298,53 @@ class GatewayIT extends AbstractGatewayIT {
         .exchange()
         .expectStatus()
         .isNotFound();
+  }
+
+  @Test
+  void anEncodedInternalPathIsNotRoutedWithOrWithoutAToken() {
+    // %69 is "i". InternalPathBlockFilter compares the raw path, so it does not match these forms,
+    // and no route matches them. The exact refusal depends on the layer that sees the request
+    // first: the request firewall (400 for an encoded slash), the security chain (401 for an
+    // anonymous call), or route lookup (404 with a token). The property that matters is that every
+    // form is refused with a 4xx, with or without a token, and never reaches an upstream.
+    // raw() keeps the escapes as the client sent them.
+    for (String path : new String[] {"/%69nternal/policies/1", "/internal%2Fpolicies/1"}) {
+      client.get().uri(raw(path)).exchange().expectStatus().is4xxClientError();
+      client
+          .get()
+          .uri(raw(path))
+          .header("Authorization", bearer(TestTokens.valid()))
+          .exchange()
+          .expectStatus()
+          .is4xxClientError();
+    }
+  }
+
+  /** An absolute URI on the test server, so the client sends the escapes exactly as written. */
+  private URI raw(String path) {
+    return URI.create("http://localhost:" + port + path);
+  }
+
+  @Test
+  void anEncodedDotSegmentPathIsNeverForwardedToAnInternalPath() throws URISyntaxException {
+    // %2e%2e is "..". The path starts under the payment route, so the gateway may forward it. The
+    // payment service would resolve the dots and serve /internal/..., which the gateway must not
+    // allow. Either the gateway refuses the request, or the upstream receives a path that does not
+    // resolve under /internal. If the upstream received nothing, the request was refused.
+    PAYMENT.reset();
+    client
+        .get()
+        .uri(raw("/api/v1/payments/%2e%2e/%2e%2e/internal/policies/1"))
+        .header("Authorization", bearer(TestTokens.valid()))
+        .exchange()
+        .expectBody(String.class)
+        .returnResult();
+
+    String received = PAYMENT.lastPath();
+    if (received != null) {
+      String resolved = new URI(null, null, received, null).normalize().getPath();
+      assertThat(resolved).doesNotStartWith("/internal");
+    }
   }
 
   @Test
