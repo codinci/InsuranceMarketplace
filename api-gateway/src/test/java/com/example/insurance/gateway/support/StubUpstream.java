@@ -19,6 +19,7 @@ public final class StubUpstream implements AutoCloseable {
   private final HttpServer server;
   private final AtomicReference<com.sun.net.httpserver.Headers> lastHeaders =
       new AtomicReference<>();
+  private final AtomicReference<String> lastPath = new AtomicReference<>();
   private volatile String jwks = "{\"keys\":[]}";
 
   private StubUpstream(String name, HttpServer server) {
@@ -29,6 +30,7 @@ public final class StubUpstream implements AutoCloseable {
         exchange -> {
           lastHeaders.set(exchange.getRequestHeaders());
           String path = exchange.getRequestURI().getPath();
+          lastPath.set(path);
           String body =
               path.equals("/.well-known/jwks.json")
                   ? jwks
@@ -64,6 +66,17 @@ public final class StubUpstream implements AutoCloseable {
   public String lastHeader(String headerName) {
     com.sun.net.httpserver.Headers headers = lastHeaders.get();
     return headers == null ? null : headers.getFirst(headerName);
+  }
+
+  /** The decoded path of the last request this stub received, or null if none since reset. */
+  public String lastPath() {
+    return lastPath.get();
+  }
+
+  /** Forgets the last request, so a test can tell whether a new request reached this stub. */
+  public void reset() {
+    lastPath.set(null);
+    lastHeaders.set(null);
   }
 
   @Override
