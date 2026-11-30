@@ -40,7 +40,7 @@ policy-service has two top-level packages, `catalogue` and `policy`. They talk o
 - **Never say a task or milestone is done without running `./scripts/verify.sh` and showing its result.** "Tests pass" with no output doesn't count.
 - A failing gate is fixed, never bypassed. No `--no-verify`, no `@Disabled` tests, no lowering coverage thresholds, no new SpotBugs or Checkstyle suppressions without a comment and an ADR.
 - Write the tests with the code, not after. Each milestone's required tests are listed in PLAN.md section 17.
-- Coverage minimums: 90% line and 85% branch on `rating`, `rules`, `adjudication` and `statemachine` packages; 70% line per module.
+- Coverage minimums: 90% line and 85% branch on `rating`, `rules`, `adjudication` and `statemachine` packages; 85% line per module (ADR-024 raised the module floor from 70%).
 - Hooks: format changed Java files after each edit; run the fast check before commit. Set them up in `.claude/settings.json` and git hooks following the current Claude Code docs (M0a).
 - CI (`scripts/verify.sh` plus the dependency scan) must be green before merge. Branch protection enforces it.
 

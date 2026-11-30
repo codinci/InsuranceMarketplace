@@ -16,6 +16,15 @@ docker compose --profile full down -v       # stop and DELETE all local data
 
 Host ports (all bound to 127.0.0.1): Postgres 15432, Kafka 9094 (host listener), SeaweedFS S3 8333, the API gateway on GATEWAY_HOST_PORT (default 8080), Kafka UI 8090. Redis and the services behind the gateway are not published. Inside the compose network, Postgres is still `postgres:5432`.
 
+The gateway's port comes from `.env`. The commands below use `$GATEWAY` for the gateway's address, so set it once per shell, after exporting `.env`:
+
+```bash
+set -a; . ./.env; set +a      # exports GATEWAY_HOST_PORT and the other values
+GATEWAY="http://localhost:${GATEWAY_HOST_PORT:-8080}"
+```
+
+If `GATEWAY_HOST_PORT` is not set, the default 8080 is used. Kafka UI, SeaweedFS and the other infrastructure ports are fixed in `docker-compose.yml`, so they are written as they are.
+
 ## Before starting: port conflicts
 
 The compose stack needs ports 15432, 8333 and 9094 free. Port 5432 is not used by compose because a locally installed PostgreSQL often already owns it.
@@ -67,12 +76,12 @@ rm -f "$TMPK"
 
 ```bash
 docker compose --profile full up -d --build api-gateway   # also starts redis and auth-service (depends_on)
-curl -s http://localhost:8080/actuator/health
-curl -s http://localhost:8080/.well-known/jwks.json      # the public key, kid "auth-key-1"
+curl -s "$GATEWAY/actuator/health"
+curl -s "$GATEWAY/.well-known/jwks.json"                 # the public key, kid "auth-key-1"
 scripts/smoke.sh                                         # register, login, refresh, reuse, staff, JWKS
 ```
 
-Swagger UI, aggregated through the gateway (lists the auth-service API): `http://localhost:8080/swagger-ui.html`.
+Swagger UI, aggregated through the gateway (lists the auth-service API): `$GATEWAY/swagger-ui.html`.
 
 **Rotate the signing key (overlap, ADR-007):**
 1. Generate a new key (above) and give it a new `AUTH_JWT_KEY_ID`, for example `auth-key-2`.
@@ -87,16 +96,16 @@ Swagger UI, aggregated through the gateway (lists the auth-service API): `http:/
 policy-service seeds two fictional insurers (ACACIA, BAOBAB) with two plans each on start. Browse them without a token:
 
 ```bash
-curl -s http://localhost:8080/api/v1/insurers
-curl -s http://localhost:8080/api/v1/insurers/ACACIA/plans
+curl -s "$GATEWAY/api/v1/insurers"
+curl -s "$GATEWAY/api/v1/insurers/ACACIA/plans"
 ```
 
 **Onboard an insurer with a plan document** (docs/catalogue-schema.md, "Importing and publishing"). `$TOKEN` is a platform admin's access token from `/api/v1/auth/login`:
 
 1. Write the plan document, with fictional names and figures only. Never copy brochure text into the repository.
-2. Create the insurer: `curl -s -X POST http://localhost:8080/api/v1/admin/insurers -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"code":"NEWCO","name":"New Co"}'`. Note the returned `id`.
-3. Dry run until it passes: `curl -s -X POST "http://localhost:8080/api/v1/admin/insurers/$ID/plans/import?dryRun=true" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @plan.json`. A 422 lists every problem in `errors`.
-4. Import without `dryRun`, then publish: `curl -s -X POST http://localhost:8080/api/v1/admin/plans/$PLAN_ID/publish -H "Authorization: Bearer $TOKEN"`.
+2. Create the insurer: `curl -s -X POST "$GATEWAY/api/v1/admin/insurers" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"code":"NEWCO","name":"New Co"}'`. Note the returned `id`.
+3. Dry run until it passes: `curl -s -X POST "$GATEWAY/api/v1/admin/insurers/$ID/plans/import?dryRun=true" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @plan.json`. A 422 lists every problem in `errors`.
+4. Import without `dryRun`, then publish: `curl -s -X POST "$GATEWAY/api/v1/admin/plans/$PLAN_ID/publish" -H "Authorization: Bearer $TOKEN"`.
 5. Create the insurer's first admin in auth-service (`POST /api/v1/admin/users` with `"role":"ADMIN"` and `"insurerId": "$ID"`). That admin manages the insurer's plans from then on.
 
 To make a plan part of the local seed instead, add it under `policy-service/src/main/resources/catalogue-seed/<insurer>/` together with an expected-premium case in `seed-premiums.json`; the build fails otherwise.
