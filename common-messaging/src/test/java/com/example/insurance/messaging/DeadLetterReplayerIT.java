@@ -33,7 +33,7 @@ class DeadLetterReplayerIT {
 
   @BeforeAll
   static void start() {
-    kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
+    kafka = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2")).withStartupAttempts(3);
     kafka.start();
     template =
         new KafkaTemplate<>(
