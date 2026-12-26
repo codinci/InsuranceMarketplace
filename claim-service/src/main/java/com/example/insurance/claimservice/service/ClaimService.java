@@ -156,6 +156,9 @@ public class ClaimService {
     }
 
     if (HardChecks.accepted(results)) {
+      // Orders this submission against a cancellation's claim count (ADR-028). Held until commit,
+      // and taken after the policy lookup so that no remote call runs under it.
+      claims.lockSubmissions(claim.getPolicyId().toString());
       raiseSoftFlags(claim, policy, now);
       outbox.record(
           Topics.CLAIM_EVENTS,

@@ -11,15 +11,19 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.expression.WebExpressionAuthorizationManager;
 
 /**
  * Who can call what (PLAN 4). Claims belong to customers: each endpoint also checks ownership in
- * the service and answers 404 to anyone else. {@code /internal/**} needs a SERVICE token (ADR-014)
- * and is never routed by the gateway.
+ * the service and answers 404 to anyone else. {@code /internal/**} needs policy-service's SERVICE
+ * token (ADR-014, ADR-028) and is never routed by the gateway.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+  /** The only service that may call this one internally (ADR-028). */
+  static final String POLICY_SERVICE = "policy-service";
 
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -36,7 +40,13 @@ public class SecurityConfig {
                     "/actuator/health/**")
                 .permitAll()
                 .requestMatchers("/internal/**")
-                .hasRole(Roles.SERVICE)
+                .access(
+                    new WebExpressionAuthorizationManager(
+                        "hasRole('"
+                            + Roles.SERVICE
+                            + "') and authentication.name == '"
+                            + POLICY_SERVICE
+                            + "'"))
                 // Staff: the review queue and the decisions (M6). The insurer scope is checked in
                 // the
                 // service from the token, never here and never from the request.

@@ -259,11 +259,11 @@ Contract tests: `EventPayloadContractTest` (`refundSucceededRoundTripsAndKeepsMo
 
 ### The refund flow (M8b, ADR-021)
 
-1. The holder cancels. In one transaction policy-service computes the refund from the terms snapshot (and its own claim count, below), marks the policy CANCELLED and writes `PolicyCancelled` with `refundAmount`.
+1. The holder cancels. In one transaction policy-service computes the refund from the terms snapshot (and the claim count, below), marks the policy CANCELLED and writes `PolicyCancelled` with `refundAmount`.
 2. payment-service reads it and, for a paid premium and a refund above zero, creates one refund payment. The event's `eventId` is its intent key and the idempotency key of its first attempt; the unique `(reference_type, reference_id)` allows one refund per policy, so a new event id for the same cancellation makes none.
 3. The mock provider pays or declines; `RefundSucceeded` or `RefundFailed` goes out through the outbox. policy-service and claim-service skip both.
 
-**The claim counter.** policy-service reads `ClaimSubmitted` from `claim.events` into its own `policy_claims` table (one row per claim id, with the inbox), so the `noRefundIfClaims` rule needs no call to claim-service. The other claim events are skipped. The count can lag by the time an event takes to arrive.
+**The claim counter.** policy-service reads `ClaimSubmitted` from `claim.events` into its own `policy_claims` table (one row per claim id, with the inbox). The other claim events are skipped. The count can lag, so it can only rule a refund out. When it shows no claims and the plan has `noRefundIfClaims`, policy-service asks claim-service for the current count before it refunds (ADR-028).
 
 ### When an event is lost or late (ADR-027)
 

@@ -21,3 +21,4 @@ POST /api/v1/claims/{}/start-review ADJUSTER,ADMIN
 POST /api/v1/claims/{}/request-info ADJUSTER,ADMIN
 POST /api/v1/claims/{}/approve ADJUSTER,ADMIN
 POST /api/v1/claims/{}/reject ADJUSTER,ADMIN
+GET /internal/policies/{}/claim-evidence SERVICE

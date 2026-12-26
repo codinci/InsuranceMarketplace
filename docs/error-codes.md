@@ -73,6 +73,7 @@ These come from `CommonErrorHandler` and `ServletSecurityProblems`, so every ser
 | `PLAN_TOO_LARGE` | 413 | The plan document is over 256 KB. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Send the plan document as JSON. |
 | `PAYMENT_UNAVAILABLE` | 503 | payment-service is not reachable. Try again shortly. |
+| `CLAIMS_UNAVAILABLE` | 503 | The refund depends on the policy's claims and claim-service cannot confirm them. Nothing was cancelled. Try again shortly. |
 
 ## claim-service
 

@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.example.insurance.events.EventEnvelope;
 import com.example.insurance.policyservice.catalogue.CatalogueFixtures;
+import com.example.insurance.policyservice.support.ClaimServiceStub;
 import com.example.insurance.policyservice.support.PaymentServiceStub;
 import com.example.insurance.policyservice.support.TestJwtConfig;
 import com.example.insurance.policyservice.support.TestTokens;
@@ -60,6 +61,7 @@ public abstract class AbstractPolicyIT {
       new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2")).withStartupAttempts(3);
 
   protected static final PaymentServiceStub PAYMENTS = PaymentServiceStub.start();
+  protected static final ClaimServiceStub CLAIMS = ClaimServiceStub.start();
 
   static {
     POSTGRES.start();
@@ -79,6 +81,11 @@ public abstract class AbstractPolicyIT {
     registry.add("policy.payment.base-url", PAYMENTS::baseUrl);
     registry.add(
         "policy.service-auth.token-url", () -> PAYMENTS.baseUrl() + "/internal/service-token");
+  }
+
+  @DynamicPropertySource
+  static void claimService(DynamicPropertyRegistry registry) {
+    registry.add("policy.claims.base-url", CLAIMS::baseUrl);
   }
 
   @Autowired protected MockMvc mockMvc;

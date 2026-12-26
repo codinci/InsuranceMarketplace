@@ -12,9 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps the list of claims per policy from {@code claim.events}, so the refund rule never calls
- * claim-service (M8b, ADR-021). Idempotent twice: the inbox stops a repeated event, and the claim
- * id key stops the same claim announced under a new event id.
+ * Keeps the list of claims per policy from {@code claim.events} (M8b, ADR-021). It can lag, so it
+ * may only rule a refund out; claim-service confirms one (ADR-028). Idempotent twice: the inbox
+ * stops a repeated event, and the claim id key stops the same claim announced under a new event id.
  */
 @Service
 public class ClaimCounterService {

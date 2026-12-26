@@ -15,6 +15,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -47,21 +49,29 @@ public final class PaymentServiceStub {
   private final AtomicInteger silentCalls = new AtomicInteger();
   private final AtomicInteger tokenRequests = new AtomicInteger();
   private final AtomicInteger failuresLeft = new AtomicInteger();
+  private final ExecutorService workers;
+  private volatile CountDownLatch tokenGate = new CountDownLatch(0);
   private volatile boolean down;
 
-  private PaymentServiceStub(HttpServer server) {
+  private PaymentServiceStub(HttpServer server, ExecutorService workers) {
     this.server = server;
+    this.workers = workers;
   }
 
   public static PaymentServiceStub start() {
     try {
       HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-      PaymentServiceStub stub = new PaymentServiceStub(server);
+      ExecutorService workers =
+          Executors.newCachedThreadPool(task -> {
+            Thread thread = new Thread(task, "payment-service-stub");
+            thread.setDaemon(true);
+            return thread;
+          });
+      server.setExecutor(workers);
+      PaymentServiceStub stub = new PaymentServiceStub(server, workers);
       server.createContext("/internal/service-token", stub::token);
       server.createContext("/internal/payments", stub::payments);
       server.createContext("/internal/payments/premiums", stub::premiums);
-      // One thread per call, so a call left hanging does not hold up the others.
-      server.setExecutor(Executors.newCachedThreadPool(Thread.ofPlatform().daemon().factory()));
       server.start();
       return stub;
     } catch (IOException e) {
@@ -70,11 +80,22 @@ public final class PaymentServiceStub {
   }
 
   public void stop() {
+    releaseTokens();
     server.stop(0);
+    workers.shutdownNow();
   }
 
   public String baseUrl() {
     return "http://127.0.0.1:" + server.getAddress().getPort();
+  }
+
+  /** Token requests are accepted but not answered until {@link #releaseTokens()}. */
+  public void stallTokens() {
+    tokenGate = new CountDownLatch(1);
+  }
+
+  public void releaseTokens() {
+    tokenGate.countDown();
   }
 
   /** Every call answers 503 until {@link #up()}. */
@@ -144,6 +165,12 @@ public final class PaymentServiceStub {
   private void token(HttpExchange exchange) throws IOException {
     drain(exchange);
     tokenRequests.incrementAndGet();
+    try {
+      tokenGate.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return;
+    }
     respond(
         exchange,
         200,

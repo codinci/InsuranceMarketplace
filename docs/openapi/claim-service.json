@@ -21,6 +21,9 @@
   }, {
     "name" : "Claims",
     "description" : "Claims: the customer's draft, submit, withdraw and follow-up (M5b, M6)."
+  }, {
+    "name" : "Internal",
+    "description" : "Service-to-service endpoints (SERVICE token only). Not published through the gateway."
   } ],
   "paths" : {
     "/api/v1/claims/{claimId}" : {
@@ -1041,6 +1044,68 @@
         } ]
       }
     },
+    "/internal/policies/{policyId}/claim-evidence" : {
+      "get" : {
+        "tags" : [ "Internal" ],
+        "summary" : "Count a policy's submitted claims for policy-service",
+        "description" : "Waits for a submission in progress on the policy, then counts the claims that passed the hard checks. A policy with no claims, or one not known here, has zero. Only the policy-service token may call it (ADR-028).",
+        "operationId" : "claimEvidence",
+        "parameters" : [ {
+          "name" : "policyId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The count",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClaimEvidence"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Not a policy id (VALIDATION_FAILED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClaimEvidence"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "No valid token (UNAUTHENTICATED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClaimEvidence"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not the policy-service token (FORBIDDEN)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClaimEvidence"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/claims/{claimId}/history" : {
       "get" : {
         "tags" : [ "Claims" ],
@@ -1676,6 +1741,19 @@
             "description" : "Required when approving less than the payable amount.",
             "maxLength" : 500,
             "minLength" : 0
+          }
+        }
+      },
+      "ClaimEvidence" : {
+        "type" : "object",
+        "properties" : {
+          "policyId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "submittedClaims" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

@@ -209,6 +209,9 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       # Purchase creates the premium in payment-service with a SERVICE token (M4b, ADR-014). Internal addresses only.
       POLICY_PAYMENT_BASE_URL: http://payment-service:8080
+      # A cancellation asks claim-service for the policy's claims before refunding (ADR-028). There is no depends_on:
+      # if claim-service is down, only those cancellations answer 503.
+      POLICY_CLAIMS_BASE_URL: http://claim-service:8080
       POLICY_SERVICE_TOKEN_URL: http://auth-service:8080/internal/service-token
       POLICY_SERVICE_AUTH_SECRET: ${SERVICE_SECRET_POLICY_SERVICE}
       # How often the expiry job looks for ended policies (M8b). The job also runs once at start-up.
