@@ -23,6 +23,8 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.kafka.KafkaContainer;
@@ -49,6 +51,14 @@ abstract class AbstractPaymentIT {
   static {
     POSTGRES.start();
     KAFKA.start();
+  }
+
+  @DynamicPropertySource
+  static void consumerSession(DynamicPropertyRegistry registry) {
+    // A context that closes while its consumers are joining can leave a dead member in the group.
+    // The next context gets no partitions until that member's session ends: 45 s by default, longer
+    // than the tests wait.
+    registry.add("spring.kafka.consumer.properties.session.timeout.ms", () -> "10000");
   }
 
   @Autowired protected MockMvc mockMvc;

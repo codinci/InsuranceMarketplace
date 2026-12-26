@@ -50,6 +50,14 @@ public abstract class AbstractClaimIT {
   }
 
   @DynamicPropertySource
+  static void consumerSession(DynamicPropertyRegistry registry) {
+    // A context that closes while its consumers are joining can leave a dead member in the group.
+    // The next context gets no partitions until that member's session ends: 45 s by default, longer
+    // than the tests wait.
+    registry.add("spring.kafka.consumer.properties.session.timeout.ms", () -> "10000");
+  }
+
+  @DynamicPropertySource
   static void storageProperties(DynamicPropertyRegistry registry) {
     // Test-only credentials. The S3 client refuses to start without some (fail fast in production).
     registry.add("claim.storage.access-key", () -> "test-only-access");
