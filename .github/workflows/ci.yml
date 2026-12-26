@@ -8,12 +8,48 @@ on:
 permissions:
   contents: read
 
+# The stages of scripts/verify.sh on separate runners (ADR-029). `verify` is the required check: it passes only
+# when every other gate job succeeded. A new gate job must be added to its `needs`.
 jobs:
-  verify:
-    name: Full gate (scripts/verify.sh)
+  maven:
+    name: Maven (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Balanced by measured time. scripts/check-ci.sh fails if a module is missing or listed twice.
+        include:
+          - group: policy
+            modules: ".,common-events,common-starter,common-messaging,policy-service"
+          - group: claim
+            modules: "claim-service,notification-service,api-gateway"
+          - group: auth
+            modules: "auth-service,payment-service,infra-tests"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # One cache per group. With a shared key the first group to finish would save only its own dependencies.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ matrix.group }}-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/**') }}
+          restore-keys: maven-${{ matrix.group }}-${{ runner.os }}-
+      - run: bash scripts/verify.sh maven "${{ matrix.modules }}"
+      - name: Keep this build's own jars out of the cache
+        run: rm -rf ~/.m2/repository/com/example/insurance
+
+  scan:
+    name: Dependency scan and static checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: bash scripts/verify.sh static
+      # This job alone uses setup-java's cache, because that cache also holds the downloaded NVD data.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -21,9 +57,31 @@ jobs:
           cache: maven
       # The dependency scan (ADR-025) needs the NVD key. verify.sh fails in CI without it, so the scan
       # cannot be skipped by accident.
-      - run: bash scripts/verify.sh
+      - run: bash scripts/verify.sh scan
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  smoke:
+    name: Full-stack smoke and load
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/verify.sh smoke
+
+  verify:
+    # Branch protection requires this exact name.
+    name: Full gate (scripts/verify.sh)
+    needs: [maven, scan, smoke]
+    # Without always(), a failed dependency would skip this job, and GitHub counts a skipped required check as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every gate job must have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
 
   dependency-review:
     name: Dependency review (pull requests)
