@@ -116,7 +116,7 @@ The `cancellation` block is copied into each policy's terms at purchase, so a la
 - **`noticeDays`.** A holder who cancels an active policy keeps cover until today plus `noticeDays`; that day is the first without cover (`cancelEffectiveDate`). A notice period that would end after the cover is refused (`NOTICE_PAST_END`).
 - **`refund.model`.** `NONE` never refunds. `PRO_RATA` refunds `annualPremium × unusedDays / coverDays`, two decimals, HALF_UP, where unused days run from the effective date to the end date inclusive (none if it is past the end).
 - **`noRefundAfterMonths`** (optional). No refund when the holder asks on or after `startDate + N months`.
-- **`noRefundIfClaims`** (optional). No refund once any claim was submitted against the policy (policy-service counts `ClaimSubmitted` events).
+- **`noRefundIfClaims`** (optional). No refund once any claim was submitted against the policy (claim-service confirms the count when the holder cancels, ADR-028).
 - A policy that was never paid refunds nothing, whatever the rule.
 
 The two seed insurers show both shapes: ACACIA plans are `PRO_RATA` with six months and claims blocking, BAOBAB plans are `NONE`. The rule is evaluated in `policy.rules.RefundRule` (90% line, 85% branch gate).

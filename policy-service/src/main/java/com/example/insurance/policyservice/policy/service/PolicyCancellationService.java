@@ -22,7 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A holder cancels their own policy (D7, ADR-021). The status, the refund and the {@code
- * PolicyCancelled} outbox row commit together; payment-service pays the refund from the event.
+ * PolicyCancelled} outbox row commit together; payment-service pays the refund from the event. A
+ * refund that depends on claims is confirmed with claim-service first (ADR-028).
  */
 @Service
 public class PolicyCancellationService {
@@ -30,6 +31,7 @@ public class PolicyCancellationService {
   private final PolicyRepository policies;
   private final PolicyMemberRepository members;
   private final ClaimCounterService claims;
+  private final ClaimEvidenceClient claimEvidence;
   private final OutboxWriter outbox;
   private final BusinessCalendar calendar;
 
@@ -37,11 +39,13 @@ public class PolicyCancellationService {
       PolicyRepository policies,
       PolicyMemberRepository members,
       ClaimCounterService claims,
+      ClaimEvidenceClient claimEvidence,
       OutboxWriter outbox,
       BusinessCalendar calendar) {
     this.policies = policies;
     this.members = members;
     this.claims = claims;
+    this.claimEvidence = claimEvidence;
     this.outbox = outbox;
     this.calendar = calendar;
   }
@@ -89,17 +93,38 @@ public class PolicyCancellationService {
           ErrorCode.NOTICE_PAST_END,
           "The notice period ends after the cover does; the policy will simply expire.");
     }
-    BigDecimal refund =
-        RefundRule.refund(
-            new RefundRule.Cancellation(
-                terms,
-                policy.getAnnualPremium(),
-                policy.getStartDate(),
-                policy.getEndDate(),
-                today,
-                effective,
-                claims.countFor(policy.getId()),
-                true));
-    policy.cancelByCustomer(effective, refund);
+    policy.cancelByCustomer(effective, refund(policy, terms, today, effective));
+  }
+
+  /**
+   * The local counter may lag, but it never counts a claim that does not exist. So it can rule a
+   * refund out, and only claim-service can confirm one (ADR-028). When claim-service cannot answer,
+   * the exception rolls the cancellation back.
+   */
+  private BigDecimal refund(
+      Policy policy, CancellationTerms terms, LocalDate today, LocalDate effective) {
+    BigDecimal refund = refund(policy, terms, today, effective, claims.countFor(policy.getId()));
+    if (refund.signum() == 0 || !Boolean.TRUE.equals(terms.noRefundIfClaims())) {
+      return refund;
+    }
+    return refund(policy, terms, today, effective, claimEvidence.submittedClaims(policy.getId()));
+  }
+
+  private static BigDecimal refund(
+      Policy policy,
+      CancellationTerms terms,
+      LocalDate today,
+      LocalDate effective,
+      long claimCount) {
+    return RefundRule.refund(
+        new RefundRule.Cancellation(
+            terms,
+            policy.getAnnualPremium(),
+            policy.getStartDate(),
+            policy.getEndDate(),
+            today,
+            effective,
+            claimCount,
+            true));
   }
 }

@@ -141,6 +141,7 @@ The ADRs are in [docs/adr](docs/adr). Each is listed here with its title.
 | [024](docs/adr/ADR-024-coverage-floor-and-package-gates.md) | Coverage floor 85% and per-package gates. Amends ADR-004. |
 | [025](docs/adr/ADR-025-dependency-vulnerability-scan.md) | Dependency vulnerability scan (OWASP) in CI. |
 | [026](docs/adr/ADR-026-dompurify-scan-exception.md) | Temporary scan exception for DOMPurify in Swagger UI. |
+| [028](docs/adr/ADR-028-claim-evidence-before-refund.md) | claim-service confirms the claim count before a refund. Amends ADR-021. |
 
 Outbox and inbox are in [`common-messaging`](common-messaging/src/main/java/com/example/insurance/messaging). Service tokens are in auth-service's `ServiceTokenService`. ShedLock guards policy-service's scheduled jobs (`SchedulingConfig`). The payout saga is choreographed between payment-service and claim-service, with no synchronous call between them.
 

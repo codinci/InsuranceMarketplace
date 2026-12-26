@@ -223,7 +223,7 @@ MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d notifica
 
 **Cancel a policy.** The holder calls `POST /api/v1/policies/{id}/cancel`. An active policy becomes CANCELLED at once, with cover until the plan's notice period ends (`cancelEffectiveDate`, the first day without cover) and a `refundAmount` from the plan's rule. A policy awaiting payment is cancelled with no refund. A second cancellation answers 409 `POLICY_NOT_CANCELLABLE`; a notice period that would end after the cover answers 422 `NOTICE_PAST_END`.
 
-**Why a refund is zero.** The rule is data in the plan (`cancellation.refund`, copied into the policy's terms): `NONE` never refunds; `PRO_RATA` refunds the unused days unless the request came `noRefundAfterMonths` or more after the start, or `noRefundIfClaims` is set and policy-service has seen a `ClaimSubmitted` for the policy. Those claims are in `policy_claims` (database `policy_db`):
+**Why a refund is zero.** The rule is data in the plan (`cancellation.refund`, copied into the policy's terms): `NONE` never refunds; `PRO_RATA` refunds the unused days unless the request came `noRefundAfterMonths` or more after the start, or `noRefundIfClaims` is set and a claim was submitted. policy-service asks claim-service for the count when the holder cancels (ADR-028). The claims it has heard of through events are in `policy_claims` (database `policy_db`); a very recent one may arrive there after the cancellation:
 
 ```bash
 MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d policy_db -c "SELECT claim_id, submitted_at FROM policy_claims WHERE policy_id = '<policy id>'"
@@ -267,5 +267,6 @@ Times are UTC. A lock frees itself at `lock_until` (at most ten minutes after a 
 - **`port is already allocated`:** another container holds the port. `docker ps --format '{{.Names}} {{.Ports}}'` shows which one.
 - **Kafka topics missing:** the `kafka-topics` job runs once. Check its output with `docker compose logs kafka-topics`. policy-service and payment-service start only after it has finished.
 - **Purchase answers 503 `PAYMENT_UNAVAILABLE`:** payment-service is down, or auth-service refused the service token (check `SERVICE_SECRET_POLICY_SERVICE`). After several failures the circuit breaker stays open for 30 seconds and purchases fail at once; they recover on their own once payment-service is back. Nothing is saved and the quote stays open.
+- **A cancellation answers 503 `CLAIMS_UNAVAILABLE`:** the plan refunds only when there are no claims, and claim-service or the service token is unavailable. Nothing was cancelled. Bring claim-service back and cancel again; the circuit breaker recovers within 30 seconds. When upgrading, deploy claim-service before policy-service.
 - **A paid policy stays `PENDING_PAYMENT`:** check `docker compose logs policy-service` for a warning about the `PremiumPaid` event, then the `payment.events.DLT` topic and the payment-service `outbox_events` table.
 - **Disk full:** Docker keeps images and build cache. `docker system df` shows usage. Prune only after checking which images other projects use.

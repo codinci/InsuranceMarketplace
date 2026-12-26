@@ -58,6 +58,26 @@ public interface ClaimRepository extends JpaRepository<Claim, UUID> {
       @Param("since") Instant since,
       @Param("ignored") Collection<ClaimStatus> ignored);
 
+  /**
+   * Takes the policy's submission lock until the transaction ends (ADR-028). It is a Postgres
+   * advisory lock, not a row lock, because a policy may have no row here yet. Two policies that
+   * hash alike only wait for each other.
+   */
+  @Query(
+      value = "SELECT CAST(pg_advisory_xact_lock(hashtextextended(:policy, 0)) AS text)",
+      nativeQuery = true)
+  String lockSubmissions(@Param("policy") String policyId);
+
+  /**
+   * Claims of the policy that passed the hard checks, whatever their status now: the ones announced
+   * with ClaimSubmitted. A claim the checks rejected at submission has a FAIL and does not count.
+   */
+  @Query(
+      "select count(c) from Claim c where c.policyId = :policy and c.submittedAt is not null"
+          + " and not exists (select a.id from ClaimAssessment a where a.claimId = c.id"
+          + " and a.result = com.example.insurance.claimservice.domain.AssessmentResult.FAIL)")
+  long countAcceptedSubmissions(@Param("policy") UUID policyId);
+
   /** The next value of the claim number sequence (V2 migration). */
   @Query(value = "SELECT nextval('claim_number_seq')", nativeQuery = true)
   long nextClaimNumber();

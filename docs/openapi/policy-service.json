@@ -477,6 +477,16 @@
                 }
               }
             }
+          },
+          "503" : {
+            "description" : "The refund depends on claims and claim-service is unavailable (CLAIMS_UNAVAILABLE). Nothing was cancelled, so try again.",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PolicyResponse"
+                }
+              }
+            }
           }
         },
         "security" : [ {

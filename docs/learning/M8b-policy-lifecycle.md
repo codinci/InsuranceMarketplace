@@ -39,7 +39,7 @@
 - **CANCELLED now, cover until the notice ends.** No pending state and no second job; claim-service already understood an effective date.
 - **The refund travels in the event.** `refundAmount` is an additive field (ADR-020), so the cancellation works while payment-service is down.
 - **One refund per policy** by the unique `(reference_type, reference_id)`, and the event id as the idempotency key, the same pattern as payouts.
-- **The claim count can lag** by the time an event takes to arrive. Parked.
+- **The claim count can lag** by the time an event takes to arrive. Parked at M8b, closed by ADR-028: the count from events can refuse a refund, but only claim-service can confirm one. Both sides take a Postgres advisory lock for the policy (`pg_advisory_xact_lock`), a lock on a number rather than on a row, so a submission and the count cannot overlap. In Laravel terms it is close to `Cache::lock()`, except that the database releases it when the transaction ends.
 - **An expired policy still covers its past.** Expiry ends cover for the future; it does not erase it.
 
 ## Self-check (answer before M9 starts)

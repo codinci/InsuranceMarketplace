@@ -124,6 +124,11 @@ public class PolicyController {
   @ApiResponse(
       responseCode = "422",
       description = "The notice period would end after the cover does (NOTICE_PAST_END)")
+  @ApiResponse(
+      responseCode = "503",
+      description =
+          "The refund depends on claims and claim-service is unavailable (CLAIMS_UNAVAILABLE)."
+              + " Nothing was cancelled, so try again.")
   public PolicyResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID policyId) {
     return cancellations.cancel(Customers.of(jwt), policyId);
   }

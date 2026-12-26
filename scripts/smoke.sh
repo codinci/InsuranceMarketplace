@@ -392,6 +392,14 @@ printf '%s' "$FAILED_PAYOUT" | grep '"status":"FAILED"' >/dev/null && [ -n "$PAY
 step "cancellation: the buyer cancels the paid ACACIA policy, and its pro-rata refund is declined at first"
 # The policy starts in ten days and has no submitted claim, so the plan's rule (pro-rata, none after six months,
 # none once a claim was submitted) gives a refund. payment-service still declines this buyer's refunds here.
+# The refund depends on claims, which only claim-service can confirm. Without it nothing may be cancelled (ADR-028).
+docker compose --profile full stop claim-service > /dev/null 2>&1 || fail "claim-service stopped"
+call 503 "$BASE/api/v1/policies/$POLICY_ID/cancel" -X POST -H "Authorization: Bearer $BUYER" | grep '"CLAIMS_UNAVAILABLE"' >/dev/null \
+  && echo "no cancellation while claim-service is down" || fail "no cancellation while claim-service is down"
+call 200 "$BASE/api/v1/policies/$POLICY_ID" -H "Authorization: Bearer $BUYER" | grep '"status":"ACTIVE"' >/dev/null \
+  && echo "the policy is still ACTIVE" || fail "the policy is still ACTIVE"
+docker compose --profile full up -d --wait claim-service > /dev/null 2>&1 \
+  && echo "claim-service is back" || fail "claim-service is back"
 CANCELLED=$(call 200 "$BASE/api/v1/policies/$POLICY_ID/cancel" -X POST -H "Authorization: Bearer $BUYER")
 printf '%s' "$CANCELLED" | grep '"status":"CANCELLED"' >/dev/null \
   && printf '%s' "$CANCELLED" | grep '"cancelReason":"CUSTOMER"' >/dev/null \
