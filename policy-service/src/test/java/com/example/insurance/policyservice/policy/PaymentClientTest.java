@@ -58,7 +58,9 @@ class PaymentClientTest {
             new ServiceAuthProperties(
                 URI.create(stub.baseUrl() + "/internal/service-token"),
                 "policy-service",
-                "test-only-secret"),
+                "test-only-secret",
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(2)),
             clock);
     client = new PaymentClient(properties, tokens, breaker, retry);
   }

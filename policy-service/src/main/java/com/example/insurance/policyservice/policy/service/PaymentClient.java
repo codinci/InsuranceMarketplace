@@ -8,11 +8,13 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -82,12 +84,15 @@ public class PaymentClient {
 
   /**
    * True for failures worth retrying: no connection or a timeout, a 5xx, or a rejected token (the
-   * cached token is dropped first). Any other 4xx is a bug on this side and is not retried.
+   * cached token is dropped first). Any other 4xx is a bug on this side and is not retried. Spring
+   * reports a read timeout as a plain RestClientException, so its cause is checked too.
    */
   public static boolean isTransient(Throwable e) {
     return e instanceof ResourceAccessException
         || e instanceof HttpServerErrorException
-        || e instanceof HttpClientErrorException.Unauthorized;
+        || e instanceof HttpClientErrorException.Unauthorized
+        || (e instanceof RestClientException
+            && NestedExceptionUtils.getMostSpecificCause(e) instanceof IOException);
   }
 
   private UUID send(String idempotencyKey, CreateIntent body) {

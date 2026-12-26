@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Asks claim-service how many claims a policy has had (ADR-028), with a SERVICE token (ADR-014).
@@ -79,18 +80,28 @@ public class ClaimEvidenceClient {
               .body(Evidence.class);
       if (evidence == null
           || !policyId.equals(evidence.policyId())
-          || evidence.submittedClaims() == null
-          || evidence.submittedClaims() < 0) {
+          || !isCount(evidence.submittedClaims())) {
         throw new IllegalStateException("claim-service returned no usable claim count");
       }
-      return evidence.submittedClaims();
+      return evidence.submittedClaims().longValue();
     } catch (HttpClientErrorException.Unauthorized e) {
       tokens.forget();
       throw e;
     }
   }
 
-  /** claim-service's answer. The count is boxed so that a missing one is not read as zero. */
+  /** A whole number, zero or more. */
+  private static boolean isCount(JsonNode count) {
+    return count != null
+        && count.isIntegralNumber()
+        && count.canConvertToLong()
+        && count.longValue() >= 0;
+  }
+
+  /**
+   * claim-service's answer. The count stays raw JSON because binding it to a number would turn 0.5
+   * or an empty text into zero, which reads as "no claims".
+   */
   @JsonIgnoreProperties(ignoreUnknown = true)
-  record Evidence(UUID policyId, Long submittedClaims) {}
+  record Evidence(UUID policyId, JsonNode submittedClaims) {}
 }

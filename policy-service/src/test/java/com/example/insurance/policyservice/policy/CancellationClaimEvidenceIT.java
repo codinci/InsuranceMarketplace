@@ -8,6 +8,7 @@ import com.example.insurance.events.claim.ClaimSubmitted;
 import com.example.insurance.policyservice.config.ClaimClientConfig;
 import com.example.insurance.policyservice.policy.messaging.Topics;
 import com.example.insurance.policyservice.policy.repository.PolicyClaimRepository;
+import com.example.insurance.policyservice.policy.service.ServiceTokens;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -38,6 +39,7 @@ class CancellationClaimEvidenceIT extends AbstractPolicyFlowIT {
 
   @Autowired JdbcTemplate jdbc;
   @Autowired PolicyClaimRepository counted;
+  @Autowired ServiceTokens tokens;
 
   @Autowired
   @Qualifier(ClaimClientConfig.BREAKER)
@@ -141,6 +143,29 @@ class CancellationClaimEvidenceIT extends AbstractPolicyFlowIT {
     assertThat(result.getResponse().getStatus()).isEqualTo(200);
     assertThat(refundOf(result)).isPositive();
     assertProblem(cancel(), 409, "POLICY_NOT_CANCELLABLE");
+    assertThat(cancellationsSent()).isEqualTo(1);
+  }
+
+  @Test
+  void aStalledTokenRefreshCancelsNothingAndTheRetryRefunds() throws Exception {
+    tokens.forget();
+    PAYMENTS.stallTokens();
+    ExecutorService pool = Executors.newSingleThreadExecutor();
+    try {
+      assertProblem(pool.submit(this::cancel).get(30, TimeUnit.SECONDS), 503, "CLAIMS_UNAVAILABLE");
+    } finally {
+      PAYMENTS.releaseTokens();
+      pool.shutdownNow();
+    }
+    assertThat(statusOf(policyId)).isEqualTo("ACTIVE");
+    assertThat(storedRefund()).isNull();
+    assertThat(cancellationsSent()).isZero();
+    assertThat(CLAIMS.received(policyId)).isEmpty();
+
+    MvcResult result = cancel();
+
+    assertThat(result.getResponse().getStatus()).isEqualTo(200);
+    assertThat(refundOf(result)).isPositive();
     assertThat(cancellationsSent()).isEqualTo(1);
   }
 

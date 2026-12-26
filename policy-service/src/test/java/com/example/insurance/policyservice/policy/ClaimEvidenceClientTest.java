@@ -2,6 +2,7 @@ package com.example.insurance.policyservice.policy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 import com.example.insurance.policyservice.config.ClaimClientConfig;
 import com.example.insurance.policyservice.config.ClaimClientProperties;
@@ -17,6 +18,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +55,9 @@ class ClaimEvidenceClientTest {
             new ServiceAuthProperties(
                 URI.create(auth.baseUrl() + "/internal/service-token"),
                 "policy-service",
-                "test-only-secret"),
+                "test-only-secret",
+                Duration.ofSeconds(1),
+                Duration.ofMillis(200)),
             Clock.systemUTC());
     client = new ClaimEvidenceClient(properties, tokens, breaker, config.claimRetry(properties));
   }
@@ -104,6 +108,37 @@ class ClaimEvidenceClientTest {
     assertThat(stub.received(POLICY)).hasSize(callsSoFar);
   }
 
+  @Test
+  void aStalledCountIsAskedForAgain() {
+    CountDownLatch never = new CountDownLatch(1);
+    stub.beforeCounting(
+        POLICY,
+        () -> {
+          try {
+            never.await();
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+        });
+    stub.submitted(POLICY, 1);
+
+    assertThat(client.submittedClaims(POLICY)).isEqualTo(1);
+    assertThat(stub.received(POLICY)).hasSize(2);
+  }
+
+  @Test
+  void aStalledTokenRefreshFailsInTimeAndTheNextCallRecovers() {
+    auth.stallTokens();
+
+    assertTimeout(Duration.ofSeconds(10), this::assertUnavailable);
+    assertThat(auth.tokenRequests()).as("a stall is retried").isEqualTo(3);
+    assertThat(stub.received(POLICY)).as("no question is sent without a token").isEmpty();
+
+    auth.releaseTokens();
+    stub.submitted(POLICY, 1);
+    assertThat(client.submittedClaims(POLICY)).isEqualTo(1);
+  }
+
   @ParameterizedTest
   @ValueSource(ints = {403, 404})
   void aRefusalIsNotRetriedAndNotReadAsNoClaims(int status) {
@@ -121,6 +156,14 @@ class ClaimEvidenceClientTest {
         "not json",
         "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\"}",
         "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":-1}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":null}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":0.5}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":0.0}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":-0.5}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":\"0\"}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":\"\"}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":false}",
+        "{\"policyId\":\"5f0c2f1e-1111-4222-8333-944455556666\",\"submittedClaims\":18446744073709551616}",
         "{\"policyId\":\"00000000-0000-4000-8000-000000000001\",\"submittedClaims\":0}"
       })
   void anUnusableAnswerIsNotReadAsNoClaims(String body) {

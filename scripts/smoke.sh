@@ -265,7 +265,24 @@ printf '%s' "$CLAIM" | grep '"status":"DRAFT"' >/dev/null && printf '%s' "$CLAIM
 
 # In the working directory, not /tmp: curl on Windows cannot open a Git Bash /tmp path.
 SMOKE_DOC=$(mktemp "./smoke-doc.XXXXXX")
-trap 'rm -f "$SMOKE_DOC"' EXIT
+# The outage step stops claim-service. Whatever ends the script, that same container is started again, so an existing
+# stack is left as it was found. It is named by container id, so no other compose project can be touched.
+STOPPED_CLAIM=""
+cleanup() {
+  local status=$?
+  trap - EXIT
+  trap '' INT TERM
+  rm -f "$SMOKE_DOC" || true
+  if [ -n "$STOPPED_CLAIM" ]; then
+    docker start "$STOPPED_CLAIM" > /dev/null \
+      && echo "claim-service was started again after an early exit" >&2 \
+      || echo "WARNING: claim-service ($STOPPED_CLAIM) is still stopped; start it by hand" >&2
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 printf '%%PDF-1.4\nsmoke receipt\n' > "$SMOKE_DOC"
 DOCUMENT=$(call 201 "$BASE/api/v1/claims/$CLAIM_ID/documents" -H "Authorization: Bearer $BUYER" \
   -F "docType=RECEIPT" -F "file=@$SMOKE_DOC;type=application/pdf")
@@ -393,13 +410,23 @@ step "cancellation: the buyer cancels the paid ACACIA policy, and its pro-rata r
 # The policy starts in ten days and has no submitted claim, so the plan's rule (pro-rata, none after six months,
 # none once a claim was submitted) gives a refund. payment-service still declines this buyer's refunds here.
 # The refund depends on claims, which only claim-service can confirm. Without it nothing may be cancelled (ADR-028).
-docker compose --profile full stop claim-service > /dev/null 2>&1 || fail "claim-service stopped"
+CLAIM_CONTAINER=$(docker compose --profile full ps -q claim-service)
+[ -n "$CLAIM_CONTAINER" ] || fail "claim-service runs in this compose project"
+STOPPED_CLAIM="$CLAIM_CONTAINER"
+docker stop "$CLAIM_CONTAINER" > /dev/null || fail "claim-service stopped"
 call 503 "$BASE/api/v1/policies/$POLICY_ID/cancel" -X POST -H "Authorization: Bearer $BUYER" | grep '"CLAIMS_UNAVAILABLE"' >/dev/null \
   && echo "no cancellation while claim-service is down" || fail "no cancellation while claim-service is down"
 call 200 "$BASE/api/v1/policies/$POLICY_ID" -H "Authorization: Bearer $BUYER" | grep '"status":"ACTIVE"' >/dev/null \
   && echo "the policy is still ACTIVE" || fail "the policy is still ACTIVE"
-docker compose --profile full up -d --wait claim-service > /dev/null 2>&1 \
-  && echo "claim-service is back" || fail "claim-service is back"
+docker start "$CLAIM_CONTAINER" > /dev/null || fail "claim-service started again"
+STOPPED_CLAIM=""
+CLAIM_HEALTH=""
+for i in $(seq 1 90); do
+  CLAIM_HEALTH=$(docker inspect -f '{{.State.Health.Status}}' "$CLAIM_CONTAINER")
+  [ "$CLAIM_HEALTH" = "healthy" ] && break
+  sleep 2
+done
+[ "$CLAIM_HEALTH" = "healthy" ] && echo "claim-service is back" || fail "claim-service is back"
 CANCELLED=$(call 200 "$BASE/api/v1/policies/$POLICY_ID/cancel" -X POST -H "Authorization: Bearer $BUYER")
 printf '%s' "$CANCELLED" | grep '"status":"CANCELLED"' >/dev/null \
   && printf '%s' "$CANCELLED" | grep '"cancelReason":"CUSTOMER"' >/dev/null \
