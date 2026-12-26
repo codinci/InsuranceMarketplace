@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash scripts/hooks/format-java.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/scripts/hooks/format-java.sh\""
           }
         ]
       }

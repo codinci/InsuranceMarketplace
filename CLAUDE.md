@@ -3,15 +3,8 @@
 Spring Boot microservices for multi-insurer medical insurance: browse plans, quote, buy, claim, get paid. See PLAN.md for the journey, the dynamic catalogue, domain model, rules, quality gates and milestones. PLAN.md wins if anything here conflicts.
 
 ## Stack
-- Java 21 (LTS), Maven multi-module, Spring Boot (latest stable; pin in the parent POM; check springdoc and Spring Cloud compatibility before pinning)
-- Spring Cloud Gateway (api-gateway), Spring Web, Spring Security (OAuth2 resource server, JWT), Spring Data JPA, Flyway, Bean Validation
-- Spring Kafka (JSON, shared event envelope), Resilience4j for sync calls
+- Spring Boot: latest stable, pinned in the parent POM. Check springdoc and Spring Cloud compatibility before pinning.
 - AWS SDK v2 S3 client against SeaweedFS (path-style, custom endpoint)
-- springdoc-openapi, a JSON Schema validator for plan definitions
-- PostgreSQL (jsonb for plan definitions and policy snapshots), Kafka (KRaft), SeaweedFS, Docker Compose
-- Quality: Spotless (google-java-format), Checkstyle, SpotBugs, Maven Enforcer, ArchUnit, JaCoCo, Hadolint
-- Tests: JUnit 5, Mockito, Testcontainers
-- CI: GitHub Actions
 
 ## Layout
 ```
