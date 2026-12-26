@@ -205,6 +205,15 @@ public class Policy {
     return status == PolicyStatus.PENDING_PAYMENT;
   }
 
+  /**
+   * Cancelled while it still awaited payment, so there was never any cover. The purchase is version
+   * 1 and each change adds one: only a cancellation straight from PENDING_PAYMENT ends at 2,
+   * because an activated policy was already at 2 before it was cancelled.
+   */
+  public boolean isCancelledBeforeCover() {
+    return status == PolicyStatus.CANCELLED && policyVersion == 2;
+  }
+
   private void requirePendingPayment(String action) {
     if (!isPendingPayment()) {
       throw new IllegalStateException("Cannot " + action + " a policy that is " + status + ".");

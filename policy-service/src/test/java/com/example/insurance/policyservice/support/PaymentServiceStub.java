@@ -7,12 +7,16 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 /**
  * A stand-in for payment-service and auth-service's token endpoint over real HTTP, so tests cover
@@ -26,9 +30,18 @@ public final class PaymentServiceStub {
   /** One request seen by {@code POST /internal/payments}. */
   public record Received(String authorization, String idempotencyKey, String body) {}
 
+  /** A premium payment-service would list as unsettled (ADR-027). */
+  public record Unsettled(UUID paymentId, UUID policyId, String status, Instant createdAt) {}
+
+  /** One accepted {@code PUT .../settlement}. */
+  public record Settled(UUID paymentId, String authorization, String body) {}
+
   private final HttpServer server;
   private final Map<String, UUID> paymentsByKey = new ConcurrentHashMap<>();
   private final List<Received> received = new CopyOnWriteArrayList<>();
+  private final Map<UUID, Unsettled> unsettled = new ConcurrentHashMap<>();
+  private final List<Settled> settled = new CopyOnWriteArrayList<>();
+  private final Set<UUID> refusedSettlements = ConcurrentHashMap.newKeySet();
   private final AtomicInteger tokenRequests = new AtomicInteger();
   private final AtomicInteger failuresLeft = new AtomicInteger();
   private volatile boolean down;
@@ -43,6 +56,7 @@ public final class PaymentServiceStub {
       PaymentServiceStub stub = new PaymentServiceStub(server);
       server.createContext("/internal/service-token", stub::token);
       server.createContext("/internal/payments", stub::payments);
+      server.createContext("/internal/payments/premiums", stub::premiums);
       server.start();
       return stub;
     } catch (IOException e) {
@@ -78,6 +92,30 @@ public final class PaymentServiceStub {
     return paymentsByKey.get(idempotencyKey);
   }
 
+  /** Lists this premium as unsettled until it is settled. */
+  public void unsettled(UUID paymentId, UUID policyId, String status, Instant createdAt) {
+    unsettled.put(paymentId, new Unsettled(paymentId, policyId, status, createdAt));
+  }
+
+  /** Settling this premium answers 500 until {@link #acceptSettlements()}. */
+  public void refuseToSettle(UUID paymentId) {
+    refusedSettlements.add(paymentId);
+  }
+
+  public void acceptSettlements() {
+    refusedSettlements.clear();
+  }
+
+  public void clearPremiums() {
+    unsettled.clear();
+    settled.clear();
+    refusedSettlements.clear();
+  }
+
+  public List<Settled> settled() {
+    return List.copyOf(settled);
+  }
+
   public List<Received> received() {
     return List.copyOf(received);
   }
@@ -106,6 +144,50 @@ public final class PaymentServiceStub {
     }
     UUID id = paymentsByKey.computeIfAbsent(key, k -> UUID.randomUUID());
     respond(exchange, 201, "{\"id\":\"" + id + "\",\"status\":\"PENDING\"}");
+  }
+
+  private void premiums(HttpExchange exchange) throws IOException {
+    String body = drain(exchange);
+    if (down) {
+      respond(exchange, 503, "{\"code\":\"UNAVAILABLE\"}");
+    } else if ("PUT".equals(exchange.getRequestMethod())) {
+      UUID paymentId = UUID.fromString(exchange.getRequestURI().getPath().split("/")[4]);
+      if (refusedSettlements.contains(paymentId)) {
+        respond(exchange, 500, "{\"code\":\"INTERNAL_ERROR\"}");
+        return;
+      }
+      settled.add(
+          new Settled(paymentId, exchange.getRequestHeaders().getFirst("Authorization"), body));
+      unsettled.remove(paymentId);
+      exchange.sendResponseHeaders(204, -1);
+      exchange.close();
+    } else {
+      respond(exchange, 200, page(exchange.getRequestURI().getQuery()));
+    }
+  }
+
+  /** The same paging as payment-service: ids after {@code after}, in order, up to the limit. */
+  private String page(String query) {
+    String after = "";
+    int limit = 0;
+    for (String parameter : query.split("&")) {
+      String[] pair = parameter.split("=");
+      if ("after".equals(pair[0])) {
+        after = pair[1];
+      } else if ("limit".equals(pair[0])) {
+        limit = Integer.parseInt(pair[1]);
+      }
+    }
+    String from = after;
+    return unsettled.values().stream()
+        .filter(premium -> premium.paymentId().toString().compareTo(from) > 0)
+        .sorted(Comparator.comparing(premium -> premium.paymentId().toString()))
+        .limit(limit)
+        .map(premium ->
+            "{\"paymentId\":\"%s\",\"policyId\":\"%s\",\"status\":\"%s\",\"createdAt\":\"%s\"}"
+                .formatted(
+                    premium.paymentId(), premium.policyId(), premium.status(), premium.createdAt()))
+        .collect(Collectors.joining(",", "[", "]"));
   }
 
   private static String drain(HttpExchange exchange) throws IOException {
