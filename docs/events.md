@@ -127,7 +127,7 @@ Sent when a policy becomes `ACTIVE`. It carries everything claim-service needs t
 
 Two producers, both in policy-service:
 
-- **The unpaid-policy job (M4b):** a policy still `PENDING_PAYMENT` 24 hours after purchase is cancelled with `reason` `UNPAID` and no `refundAmount`. payment-service then marks its payment `EXPIRED`, and a late pay attempt answers 409 `PAYMENT_EXPIRED`.
+- **The unpaid-policy job (M4b):** a policy still `PENDING_PAYMENT` 24 hours after purchase is cancelled with `reason` `UNPAID` and no `refundAmount`. payment-service then marks its payment `EXPIRED`, and a late pay attempt answers 409 `PAYMENT_EXPIRED`. If the premium was paid just before the cancellation, it is refunded in full (ADR-027).
 - **The holder (M8b, D7, ADR-021):** `POST /api/v1/policies/{id}/cancel` sends `reason` `CUSTOMER`. For an active policy `effectiveDate` is today plus the plan's `noticeDays` (the first day without cover) and `refundAmount` is what the plan's refund rule gives, possibly `0.00`. A policy awaiting payment is cancelled with `effectiveDate` today and `refundAmount` `0.00`.
 
 ```json
@@ -148,7 +148,7 @@ Two producers, both in policy-service:
 | `effectiveDate` | date | The first day without cover. Incidents before it stay covered |
 | `refundAmount` | decimal or null | Added in M8b (additive, same version, ADR-020). The refund policy-service computed from the policy's terms snapshot. `null` for `UNPAID` and for events sent before M8b |
 
-**Consumer: payment-service (M4b, M8b).** A premium still payable is marked `EXPIRED`. A paid premium with a `refundAmount` above zero gets one refund payment (reference type `REFUND`), never more than the premium received; see `RefundSucceeded` below.
+**Consumer: payment-service (M4b, M8b).** A premium still payable is marked `EXPIRED`. A paid premium with a `refundAmount` above zero gets one refund payment (reference type `REFUND`), never more than the premium received; see `RefundSucceeded` below. A premium already paid when an `UNPAID` cancellation arrives is refunded in full. A `CUSTOMER` cancellation with `refundAmount` `0.00` does not say whether the policy ever took effect, so payment-service leaves a paid premium for reconciliation (below).
 
 `policyVersion` starts at 1 at purchase and increases with every change. A consumer that has seen a higher version for a policy ignores a lower one.
 
@@ -264,6 +264,19 @@ Contract tests: `EventPayloadContractTest` (`refundSucceededRoundTripsAndKeepsMo
 3. The mock provider pays or declines; `RefundSucceeded` or `RefundFailed` goes out through the outbox. policy-service and claim-service skip both.
 
 **The claim counter.** policy-service reads `ClaimSubmitted` from `claim.events` into its own `policy_claims` table (one row per claim id, with the inbox), so the `noRefundIfClaims` rule needs no call to claim-service. The other claim events are skipped. The count can lag by the time an event takes to arrive.
+
+### When an event is lost or late (ADR-027)
+
+policy-service reads payment-service's unsettled premiums over the internal API every five minutes and compares them with its policies. No new event exists for this; the usual ones are sent when something is repaired:
+
+| Found | Done | Event sent |
+|---|---|---|
+| Premium paid, policy awaiting payment (`PremiumPaid` lost) | The policy is activated | `PolicyActivated` |
+| Premium paid, policy cancelled before it took effect | Refunded in full | `RefundSucceeded` or `RefundFailed` |
+| Premium paid, no such policy after one hour (the purchase failed) | Refunded in full | `RefundSucceeded` or `RefundFailed`, keyed by the policy id that was never saved |
+| Premium unpaid, policy cancelled or missing (`PolicyCancelled` lost) | The premium expires | none |
+
+A `PremiumPaid` that arrives after its policy was reconciled changes nothing.
 
 ### The payout saga (M7, ADR-018)
 

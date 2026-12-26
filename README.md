@@ -77,7 +77,7 @@ CI runs `scripts/verify.sh` and the dependency scan with the `NVD_API_KEY` repos
 |---|---|---|---|---|
 | `api-gateway` | Spring Cloud Gateway: routes, JWT checks, rate limits, CORS, aggregated Swagger. `/internal/**` is never routed. | `127.0.0.1:${GATEWAY_HOST_PORT:-8080}` | none | none |
 | `auth-service` | Registration, login, refresh tokens, JWKS, staff accounts, service tokens. | not published | `user.events` (`UserRegistered`) | none |
-| `policy-service` | Catalogue (insurers, plans, import), quotes, policies, expiry and unpaid-policy jobs. | not published | `policy.events` (`PolicyActivated`, `PolicyCancelled`, `PolicyExpired`) | `payment.events` (`PremiumPaid`, `PremiumFailed`), `claim.events` (`ClaimSubmitted`) |
+| `policy-service` | Catalogue (insurers, plans, import), quotes, policies, expiry, unpaid-policy and premium reconciliation jobs. | not published | `policy.events` (`PolicyActivated`, `PolicyCancelled`, `PolicyExpired`) | `payment.events` (`PremiumPaid`, `PremiumFailed`), `claim.events` (`ClaimSubmitted`) |
 | `payment-service` | Mock checkout, premiums, payouts and refunds, through a mock provider. | not published | `payment.events` (`PremiumPaid`, `PremiumFailed`, `PayoutSucceeded`, `PayoutFailed`, `RefundSucceeded`, `RefundFailed`) | `policy.events` (`PolicyCancelled`), `claim.events` (`ClaimApproved`) |
 | `claim-service` | Claim drafts, documents, automatic checks, adjudication, the payout outcome. | not published | `claim.events` (`ClaimSubmitted`, `ClaimInfoRequested`, `ClaimApproved`, `ClaimRejected`) | `policy.events` (`PolicyActivated`, `PolicyCancelled`), `payment.events` (`PayoutSucceeded`, `PayoutFailed`) |
 | `notification-service` | Writes a notification log row for each event it can address. No public API. | not published | none | all four topics |
@@ -141,6 +141,7 @@ The ADRs are in [docs/adr](docs/adr). Each is listed here with its title.
 | [024](docs/adr/ADR-024-coverage-floor-and-package-gates.md) | Coverage floor 85% and per-package gates. Amends ADR-004. |
 | [025](docs/adr/ADR-025-dependency-vulnerability-scan.md) | Dependency vulnerability scan (OWASP) in CI. |
 | [026](docs/adr/ADR-026-dompurify-scan-exception.md) | Temporary scan exception for DOMPurify in Swagger UI. |
+| [027](docs/adr/ADR-027-premium-reconciliation.md) | Premium reconciliation between policy-service and payment-service. |
 
 Outbox and inbox are in [`common-messaging`](common-messaging/src/main/java/com/example/insurance/messaging). Service tokens are in auth-service's `ServiceTokenService`. ShedLock guards policy-service's scheduled jobs (`SchedulingConfig`). The payout saga is choreographed between payment-service and claim-service, with no synchronous call between them.
 

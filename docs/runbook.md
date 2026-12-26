@@ -233,7 +233,17 @@ MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d policy_d
 
 **Expiry.** The expiry job in policy-service expires ACTIVE policies the day after their end date and sends `PolicyExpired`. It runs at start-up and then every `POLICY_EXPIRY_CHECK_DELAY_MS` milliseconds (default one hour). claim-service keeps an expired policy and accepts claims for incidents during its cover.
 
-**Scheduled jobs and ShedLock (ADR-022).** The unpaid-policy and expiry jobs take a lock in the `shedlock` table of `policy_db` before they run, so with two policy-service instances only one runs a job at a time. To see who holds a lock:
+**A customer paid but has no cover and no refund (ADR-027).** The reconciliation job in policy-service repairs this by itself. It runs at start-up and then every `POLICY_RECONCILIATION_CHECK_DELAY_MS` milliseconds (default five minutes), so first wait for one run. A premium without a policy is left alone until it is `POLICY_RECONCILIATION_ORPHAN_AGE` old (default `PT1H`). Keep that far longer than a purchase can take: a shorter value could refund a purchase that is still being saved. To list the paid premiums nobody has answered for:
+
+```bash
+MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d payment_db -c "SELECT id, reference_id, created_at FROM payments WHERE reference_type = 'POLICY' AND status = 'SUCCEEDED' AND settled_at IS NULL ORDER BY created_at"
+```
+
+If a row stays there, look in the policy-service log for its id. `stopped early` means payment-service or auth-service could not be reached. `could not be reconciled` names the error. `is not the one policy`, or `was listed as unpaid` run after run, means the two databases disagree; the job never moves money then, so a person has to decide. A refund the provider declined is settled as far as this job is concerned: retry it as an admin, as above.
+
+**Before restoring `policy_db` from a backup, stop policy-service** and set `POLICY_RECONCILIATION_CHECK_DELAY_MS` and `POLICY_RECONCILIATION_ORPHAN_AGE` high enough to investigate first. Policies missing from the backup look like failed purchases, and their unsettled premiums would be refunded.
+
+**Scheduled jobs and ShedLock (ADR-022).** The unpaid-policy, expiry and premium reconciliation jobs take a lock in the `shedlock` table of `policy_db` before they run, so with two policy-service instances only one runs a job at a time. To see who holds a lock:
 
 ```bash
 MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d policy_db -c "SELECT name, lock_until, locked_at, locked_by FROM shedlock"
