@@ -54,7 +54,11 @@ public final class TestTokens {
   }
 
   public static String service() {
-    return mint("policy-service", List.of("SERVICE"), null);
+    return service("policy-service");
+  }
+
+  public static String service(String name) {
+    return mint(name, List.of("SERVICE"), null);
   }
 
   public static String insurerAdmin(UUID insurerId) {

@@ -23,7 +23,12 @@ public class PaymentTransaction {
   @Column(name = "payment_id", nullable = false)
   private UUID paymentId;
 
-  @Column(name = "idempotency_key", nullable = false, unique = true, length = 80)
+  @Enumerated(EnumType.STRING)
+  @Column(name = "key_scope", nullable = false, length = 10)
+  private KeyScope keyScope;
+
+  /** Unique within its scope. */
+  @Column(name = "idempotency_key", nullable = false, length = 80)
   private String idempotencyKey;
 
   @Enumerated(EnumType.STRING)
@@ -51,6 +56,7 @@ public class PaymentTransaction {
 
   private PaymentTransaction(
       UUID paymentId,
+      KeyScope keyScope,
       String idempotencyKey,
       PaymentStatus outcome,
       BigDecimal amount,
@@ -60,6 +66,7 @@ public class PaymentTransaction {
       Instant createdAt) {
     this.id = UUID.randomUUID();
     this.paymentId = paymentId;
+    this.keyScope = keyScope;
     this.idempotencyKey = idempotencyKey;
     this.outcome = outcome;
     this.amount = amount;
@@ -71,6 +78,7 @@ public class PaymentTransaction {
 
   public static PaymentTransaction succeeded(
       UUID paymentId,
+      KeyScope keyScope,
       String idempotencyKey,
       BigDecimal amount,
       String currency,
@@ -78,6 +86,7 @@ public class PaymentTransaction {
       Instant now) {
     return new PaymentTransaction(
         paymentId,
+        keyScope,
         idempotencyKey,
         PaymentStatus.SUCCEEDED,
         amount,
@@ -89,6 +98,7 @@ public class PaymentTransaction {
 
   public static PaymentTransaction failed(
       UUID paymentId,
+      KeyScope keyScope,
       String idempotencyKey,
       BigDecimal amount,
       String currency,
@@ -96,6 +106,7 @@ public class PaymentTransaction {
       Instant now) {
     return new PaymentTransaction(
         paymentId,
+        keyScope,
         idempotencyKey,
         PaymentStatus.FAILED,
         amount,

@@ -136,9 +136,48 @@ public class PolicyLifecycleService {
     return true;
   }
 
+  /**
+   * Compares one premium in payment-service with its policy (PLAN 11, ADR-027). A paid premium
+   * whose {@code PremiumPaid} never arrived activates the policy here, exactly as the event would
+   * have; if the event does arrive later, it finds the policy active and changes nothing.
+   */
+  @Transactional
+  public PremiumDecision reconcilePremium(UUID policyId, UUID paymentId, boolean paid) {
+    Policy policy = policies.findById(policyId).orElse(null);
+    if (policy == null) {
+      return PremiumDecision.UNKNOWN_POLICY;
+    }
+    if (!paymentId.equals(policy.getPaymentId())) {
+      LOG.error("Premium {} is not the one policy {} was sold with.", paymentId, policyId);
+      return PremiumDecision.WAIT;
+    }
+    if (policy.isCancelledBeforeCover()) {
+      return PremiumDecision.NOT_COVERED;
+    }
+    if (policy.isPendingPayment()) {
+      if (!paid) {
+        return PremiumDecision.WAIT;
+      }
+      LOG.warn("Premium {} was paid but policy {} was not told; activating.", paymentId, policyId);
+      activate(policy);
+      return PremiumDecision.COVERED;
+    }
+    if (!paid) {
+      // Usually it was paid just after it was listed; the next run then finds it paid.
+      LOG.warn(
+          "Policy {} is {} but premium {} was listed as unpaid; left for the next run.",
+          policyId,
+          policy.getStatus(),
+          paymentId);
+      return PremiumDecision.WAIT;
+    }
+    return PremiumDecision.COVERED;
+  }
+
   private void activateIfPayable(Policy policy, PremiumPaid event) {
     if (!policy.isPendingPayment()) {
-      // Paid after the unpaid deadline, or a second payment. Reconciliation is M8/M9 (PLAN 11).
+      // Already activated by reconciliation, or cancelled first; then reconciliation has the
+      // premium refunded (ADR-027).
       LOG.warn(
           "PremiumPaid for policy {} which is {}; left unchanged.",
           policy.getId(),
@@ -152,6 +191,10 @@ public class PolicyLifecycleService {
           event.paymentId());
       return;
     }
+    activate(policy);
+  }
+
+  private void activate(Policy policy) {
     policy.activate();
     outbox.record(
         Topics.POLICY_EVENTS,

@@ -4,6 +4,7 @@ import com.example.insurance.events.EventTypes;
 import com.example.insurance.events.payment.PremiumFailed;
 import com.example.insurance.events.payment.PremiumPaid;
 import com.example.insurance.messaging.OutboxWriter;
+import com.example.insurance.paymentservice.domain.KeyScope;
 import com.example.insurance.paymentservice.domain.Payment;
 import com.example.insurance.paymentservice.domain.PaymentStatus;
 import com.example.insurance.paymentservice.domain.PaymentTransaction;
@@ -83,14 +84,18 @@ public class PaymentService {
   @Transactional
   public PaymentResponse pay(
       UUID holderUserId, UUID paymentId, String idempotencyKey, boolean decline) {
-    Payment payment = ownedPayment(holderUserId, paymentId);
+    // Locked, so a cancellation or a second pay request waits until this attempt is recorded.
+    Payment payment =
+        payments
+            .findOwnForUpdate(paymentId, holderUserId)
+            .orElseThrow(() -> new ApiException(ErrorCode.PAYMENT_NOT_FOUND, "No such payment."));
     if (payment.paysOut()) {
       throw new ApiException(
           ErrorCode.PAYMENT_NOT_PAYABLE,
           "A payout or refund is paid out to you; there is nothing to pay.");
     }
 
-    Optional<PaymentTransaction> earlier = transactions.findByIdempotencyKey(idempotencyKey);
+    Optional<PaymentTransaction> earlier = transactions.findByClientKey(idempotencyKey);
     if (earlier.isPresent()) {
       PaymentTransaction attempt = earlier.get();
       if (!attempt.getPaymentId().equals(paymentId)) {
@@ -115,6 +120,7 @@ public class PaymentService {
       transactions.save(
           PaymentTransaction.succeeded(
               payment.getId(),
+              KeyScope.CLIENT,
               idempotencyKey,
               payment.getAmount(),
               payment.getCurrency(),
@@ -139,6 +145,7 @@ public class PaymentService {
       transactions.save(
           PaymentTransaction.failed(
               payment.getId(),
+              KeyScope.CLIENT,
               idempotencyKey,
               payment.getAmount(),
               payment.getCurrency(),

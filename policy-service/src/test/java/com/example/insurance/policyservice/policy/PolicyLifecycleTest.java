@@ -78,6 +78,24 @@ class PolicyLifecycleTest {
   }
 
   @Test
+  void onlyACancellationBeforePaymentCountsAsCancelledBeforeCover() {
+    LocalDate day = LocalDate.of(2026, 12, 1);
+    Policy unpaid = PolicyFixtures.pendingPolicy();
+    assertThat(unpaid.isCancelledBeforeCover()).isFalse();
+    unpaid.cancelUnpaid();
+    Policy byHolder = PolicyFixtures.pendingPolicy();
+    byHolder.cancelByCustomer(day, BigDecimal.ZERO);
+    Policy covered = PolicyFixtures.pendingPolicy();
+    covered.activate();
+    assertThat(covered.isCancelledBeforeCover()).isFalse();
+    covered.cancelByCustomer(day, BigDecimal.ZERO);
+
+    assertThat(unpaid.isCancelledBeforeCover()).isTrue();
+    assertThat(byHolder.isCancelledBeforeCover()).isTrue();
+    assertThat(covered.isCancelledBeforeCover()).isFalse();
+  }
+
+  @Test
   void aCancelledPolicyCannotBeCancelledAgainOrExpired() {
     Policy policy = PolicyFixtures.pendingPolicy();
     policy.cancelUnpaid();

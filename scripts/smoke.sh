@@ -6,7 +6,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# A GATEWAY_HOST_PORT set by the caller wins over .env, as it does for docker compose.
+port_override="${GATEWAY_HOST_PORT:-}"
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
+if [ -n "$port_override" ]; then export GATEWAY_HOST_PORT="$port_override"; fi
 BASE="${1:-http://localhost:${GATEWAY_HOST_PORT:-8080}}"
 : "${AUTH_SEED_PLATFORM_ADMIN_EMAIL:?set in .env}"
 : "${AUTH_SEED_PLATFORM_ADMIN_PASSWORD:?set in .env}"
@@ -470,7 +473,24 @@ await_status "$BUYER" "$POLICY3_ID" ACTIVE && echo "policy $POLICY3_ID is ACTIVE
 MSYS_NO_PATHCONV=1 docker compose --profile full exec -T postgres psql -U insurance -d policy_db -tA -c \
   "UPDATE policies SET start_date = current_date - 366, end_date = current_date - 2 WHERE id = '$POLICY3_ID'" | grep -q 'UPDATE 1' \
   && echo "cover moved back so that it ended two days ago" || fail "cover moved back so that it ended two days ago"
-POLICY_EXPIRY_CHECK_DELAY_MS=5000 docker compose --profile full up -d --wait policy-service > /dev/null 2>&1 \
+# The same restart proves reconciliation (ADR-027). Two premiums are marked paid directly in payment-service's
+# database, so no PremiumPaid is ever sent: one policy still waits, the other is cancelled by its holder first.
+buy_pending() {
+  local quote
+  quote=$(field "$(call 201 "$BASE/api/v1/quotes" -H "$JSON" -H "Authorization: Bearer $BUYER" \
+    -d "{\"planId\":\"$STANDARD\",\"coverType\":\"INDIVIDUAL\",\"startDate\":\"$START\",\"members\":[{\"relationship\":\"PRINCIPAL\",\"sex\":\"FEMALE\",\"dateOfBirth\":\"1990-06-15\",\"student\":false}],\"selectedModules\":{\"INPATIENT\":\"IP-200K\"}}")" id)
+  field "$(call 201 "$BASE/api/v1/policies" -H "$JSON" -H "Authorization: Bearer $BUYER" \
+    -d "{\"quoteId\":\"$quote\",\"members\":[{\"relationship\":\"PRINCIPAL\",\"sex\":\"FEMALE\",\"dateOfBirth\":\"1990-06-15\",\"student\":false,\"firstName\":\"Smoke\",\"lastName\":\"Buyer\"}],\"declaration\":{\"preExistingConditions\":false,\"accepted\":true}}")" id
+}
+LOST_ID=$(buy_pending)
+RACED_ID=$(buy_pending)
+MSYS_NO_PATHCONV=1 docker compose --profile full exec -T postgres psql -U insurance -d payment_db -tA -c \
+  "UPDATE payments SET status = 'SUCCEEDED', provider_ref = 'smoke-lost-event', lock_version = lock_version + 1 WHERE reference_type = 'POLICY' AND reference_id IN ('$LOST_ID', '$RACED_ID')" | grep -q 'UPDATE 2' \
+  && echo "two premiums paid without an event" || fail "two premiums paid without an event"
+call 200 "$BASE/api/v1/policies/$RACED_ID/cancel" -X POST -H "Authorization: Bearer $BUYER" > /dev/null \
+  && echo "one of the two policies cancelled while awaiting payment" || fail "one of the two policies cancelled while awaiting payment"
+POLICY_EXPIRY_CHECK_DELAY_MS=5000 POLICY_RECONCILIATION_CHECK_DELAY_MS=5000 \
+  docker compose --profile full up -d --wait policy-service > /dev/null 2>&1 \
   && echo "policy-service restarted with a short expiry check" || fail "policy-service restarted with a short expiry check"
 await_status "$BUYER" "$POLICY3_ID" EXPIRED && echo "policy $POLICY3_ID is EXPIRED" || fail "policy $POLICY3_ID is EXPIRED"
 for i in $(seq 1 60); do
@@ -481,8 +501,20 @@ call 200 "$BASE/api/v1/claims/policies/$POLICY3_ID" -H "Authorization: Bearer $B
   && echo "claim-service sees the expiry" || fail "claim-service sees the expiry"
 call 409 "$BASE/api/v1/policies/$POLICY3_ID/cancel" -X POST -H "Authorization: Bearer $BUYER" | grep '"POLICY_NOT_CANCELLABLE"' >/dev/null \
   && echo "an expired policy cannot be cancelled" || fail "an expired policy cannot be cancelled"
+
+step "reconciliation: a premium whose event was lost activates its policy, or is refunded in full if there is no cover"
+await_status "$BUYER" "$LOST_ID" ACTIVE && echo "policy $LOST_ID is ACTIVE without a PremiumPaid event" || fail "policy $LOST_ID is ACTIVE without a PremiumPaid event"
+raced_refund() {
+  call 200 "$BASE/api/v1/payments?referenceId=$RACED_ID" -H "Authorization: Bearer $BUYER" \
+    | grep -o '"status":"SUCCEEDED","referenceType":"REFUND"'
+}
+for i in $(seq 1 60); do
+  raced_refund > /dev/null && break
+  sleep 0.5
+done
+raced_refund > /dev/null && echo "the premium of the cancelled policy $RACED_ID was refunded" || fail "the premium of the cancelled policy $RACED_ID was refunded"
 docker compose --profile full up -d --wait policy-service > /dev/null 2>&1 \
-  && echo "policy-service restarted with the default expiry check" || fail "policy-service restarted with the default expiry check"
+  && echo "policy-service restarted with the default job delays" || fail "policy-service restarted with the default job delays"
 
 step "notifications: the buyer was told about registration, payment, approval, payouts, cancellation, refunds and expiry"
 # notification-service has no API, so read its log table through the compose Postgres.

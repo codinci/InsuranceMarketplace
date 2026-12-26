@@ -68,6 +68,10 @@ public class Payment {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  /** When policy-service said what became of this premium's policy (ADR-027). Null until then. */
+  @Column(name = "settled_at")
+  private Instant settledAt;
+
   @Version
   @Column(name = "lock_version", nullable = false)
   private long lockVersion;
@@ -186,6 +190,21 @@ public class Payment {
     requirePayable();
     this.status = PaymentStatus.EXPIRED;
     this.updatedAt = now;
+  }
+
+  /**
+   * The paid premium needs no more attention: its policy took effect, or the money is being paid
+   * back (ADR-027).
+   */
+  public void settle(Instant now) {
+    if (status != PaymentStatus.SUCCEEDED || paysOut()) {
+      throw new IllegalStateException("Payment " + id + " is not a paid premium.");
+    }
+    this.settledAt = now;
+  }
+
+  public boolean isSettled() {
+    return settledAt != null;
   }
 
   private void requirePayable() {

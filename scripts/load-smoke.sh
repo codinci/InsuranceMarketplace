@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A load smoke test (PLAN 18, M9b): parallel public reads through the gateway against a running stack.
 # It checks budgets, not throughput. Usage: scripts/load-smoke.sh [base-url]
+# (default: the gateway's host port from GATEWAY_HOST_PORT or .env, or 8080)
 #
 # The gateway rate-limits each client IP to 2 requests a second, with bursts of 100 (ADR-009). A burst of
 # parallel requests from one machine therefore gets some 429 answers, and those are the limiter doing its
@@ -10,7 +11,12 @@
 #   - the 95th percentile latency of all answers is under LOAD_P95_MS (default 1000 ms);
 #   - at least one 200, so the load really reached the service.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
+# The port, in the order docker compose uses: the caller's GATEWAY_HOST_PORT, then .env, then 8080.
+if [ -z "${GATEWAY_HOST_PORT:-}" ] && [ -f .env ]; then
+  GATEWAY_HOST_PORT=$(set -a; . ./.env; printf '%s' "${GATEWAY_HOST_PORT:-}")
+fi
 BASE="${1:-http://localhost:${GATEWAY_HOST_PORT:-8080}}"
 REQUESTS="${LOAD_REQUESTS:-200}"
 PARALLEL="${LOAD_PARALLEL:-20}"

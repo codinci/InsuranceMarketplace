@@ -112,6 +112,7 @@ These come from `CommonErrorHandler` and `ServletSecurityProblems`, so every ser
 | `NOT_FOUND` | 404 | No such resource. |
 | `PAYMENT_ALREADY_PAID` | 409 | The premium is already paid. |
 | `PAYMENT_EXPIRED` | 409 | The premium was cancelled for non-payment, so it can no longer be paid. |
+| `PREMIUM_NOT_PAID` | 409 | Internal only: policy-service reported cover for a premium that was not paid. |
 | `PAYMENT_NOT_PAYABLE` | 409 | This is a payout or refund, so there is nothing for the holder to pay. |
 | `PAYOUT_NOT_RETRYABLE` | 409 | Only a failed payout can be retried. |
 | `REFUND_NOT_RETRYABLE` | 409 | Only a failed refund can be retried. |

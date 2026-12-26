@@ -11,6 +11,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.expression.WebExpressionAuthorizationManager;
 
 /**
  * Who can call what (PLAN 4). Payments belong to customers: each endpoint also checks that the
@@ -21,6 +22,9 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+  /** The only service that may settle premiums, because an answer can start a refund (ADR-027). */
+  static final String POLICY_SERVICE = "policy-service";
 
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -36,6 +40,14 @@ public class SecurityConfig {
                     "/actuator/health",
                     "/actuator/health/**")
                 .permitAll()
+                .requestMatchers("/internal/payments/premiums/**")
+                .access(
+                    new WebExpressionAuthorizationManager(
+                        "hasRole('"
+                            + Roles.SERVICE
+                            + "') and authentication.name == '"
+                            + POLICY_SERVICE
+                            + "'"))
                 .requestMatchers("/internal/**")
                 .hasRole(Roles.SERVICE)
                 .requestMatchers(

@@ -64,3 +64,21 @@
    **Verdict:** Correct. `HardChecks.policyInForce` accepts EXPIRED policies for incidents from `coverStart` up to and including `coverEnd`, and the code comment says so. The check is only one of the hard checks, so the filing deadline is still tested separately.
 
 All five answers are in and checked. The self-check for M8b is complete.
+
+## Later addition: premium reconciliation (ADR-027)
+
+Events can be lost, and two things can happen at once. A job now compares the premiums in payment-service with the policies in policy-service every five minutes and repairs what does not match.
+
+**Reconciliation.** Events keep two services in step from moment to moment. Reconciliation checks the result from time to time, without assuming that every event arrived. It must be safe to run at any moment and any number of times, so each step first looks at what is already true. In Laravel this would be a scheduled command that compares local orders with the payment provider's list.
+
+**Pessimistic locking.** `@Version` (optimistic locking) lets two transactions work at the same time and makes the second one fail when it saves. That is too late when the work in between pays out money. `@Lock(PESSIMISTIC_WRITE)` makes the read a `SELECT ... FOR UPDATE`: the second transaction waits at the read, then sees what the first one did. Eloquent calls it `lockForUpdate()`. Use the optimistic kind when a clash is rare and harmless to repeat, and the pessimistic kind when the step must not start twice.
+
+**Keyset pagination.** The job reads pages with `id > last seen id` instead of a page number. Settled premiums leave the list while the job is reading it, so page 2 by number would skip rows. Laravel's `chunkById` exists for the same reason.
+
+**Testing a race without luck.** `PremiumSettlementIT` holds a payment open with a `CountDownLatch`, a gate that one thread opens for another. It checks that the refund decision waits, then opens the gate. The order is chosen by the test, not by timing.
+
+Self-check:
+
+1. A holder cancels a policy that awaits payment, while their payment is being processed. Which service notices that the money must go back, and why can payment-service not decide that from `PolicyCancelled`?
+2. The job activates a policy and then crashes before it tells payment-service. What does the next run do, and why is there only one `PolicyActivated`?
+3. Why must a premium without a policy be an hour old before it is refunded?

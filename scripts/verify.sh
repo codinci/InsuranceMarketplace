@@ -60,9 +60,15 @@ if [ "${health}" != "healthy" ]; then
   docker compose --profile full ps >&2
   exit 1
 fi
-bash scripts/smoke.sh
+# Ask compose where this stack's gateway is published, so no request ever goes to another program on a default port.
+gateway_address=$(docker compose --profile full port api-gateway 8080)
+if [ -z "${gateway_address}" ]; then
+  echo "the gateway publishes no host port" >&2
+  exit 1
+fi
+bash scripts/smoke.sh "http://${gateway_address}"
 
 step "Load smoke (budgets, not throughput)"
-bash scripts/load-smoke.sh
+bash scripts/load-smoke.sh "http://${gateway_address}"
 
 printf '\nverify.sh: all applicable gates passed\n'
