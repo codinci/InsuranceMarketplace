@@ -239,7 +239,7 @@ MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d policy_d
 MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d payment_db -c "SELECT id, reference_id, created_at FROM payments WHERE reference_type = 'POLICY' AND status = 'SUCCEEDED' AND settled_at IS NULL ORDER BY created_at"
 ```
 
-If a row stays there, look in the policy-service log for its id. `stopped early` means payment-service or auth-service could not be reached. `could not be reconciled` names the error. `is not the one policy`, or `was listed as unpaid` run after run, means the two databases disagree; the job never moves money then, so a person has to decide. A refund the provider declined is settled as far as this job is concerned: retry it as an admin, as above.
+If a row stays there, look in the policy-service log for its id. `stopped early` means payment-service or auth-service could not be reached. `No answer for premium` means that one call timed out; after five of them the run stops, and the next run goes on from there. `could not be reconciled` names the error. `is not the one policy`, or `was listed as unpaid` run after run, means the two databases disagree; the job never moves money then, so a person has to decide. A refund the provider declined is settled as far as this job is concerned: retry it as an admin, as above.
 
 **Before restoring `policy_db` from a backup, stop policy-service** and set `POLICY_RECONCILIATION_CHECK_DELAY_MS` and `POLICY_RECONCILIATION_ORPHAN_AGE` high enough to investigate first. Policies missing from the backup look like failed purchases, and their unsettled premiums would be refunded.
 
@@ -269,7 +269,7 @@ Times are UTC. A lock frees itself at `lock_until` (at most ten minutes after a 
 
 **Dependency scan (ADR-025).** `scripts/verify.sh` runs the OWASP scan when `NVD_API_KEY` is set. CI needs that key as a repository secret named `NVD_API_KEY`; without it the CI run fails by design. Locally, without the key, the scan is skipped with a message. The scan fails at CVSS 7 or higher. A finding is fixed by upgrading the dependency. If it does not apply, add a suppression to `config/owasp-suppressions.xml` with the CVE id, the reason and the decision-maker, and record it in an ADR.
 
-**Load smoke.** `scripts/load-smoke.sh` runs after the smoke script against the running stack. It sends 200 parallel reads to the catalogue through the gateway and checks budgets: no 5xx or connection failure, only 200 and 429 answers, a p95 latency under 1000 ms, and at least one 200. A 429 is the gateway's rate limit (2 requests a second, bursts of 100) working as designed. To change the budgets for one run, set `LOAD_REQUESTS`, `LOAD_PARALLEL` or `LOAD_P95_MS`.
+**Load smoke.** `scripts/load-smoke.sh` runs after the smoke script against the running stack. It sends 200 parallel reads to the catalogue through the gateway and checks budgets: no 5xx or connection failure, only 200 and 429 answers, a p95 latency under 1000 ms, and at least one 200. A 429 is the gateway's rate limit (2 requests a second, bursts of 100) working as designed. It calls the port in `GATEWAY_HOST_PORT` (from the environment, then `.env`, then 8080); `verify.sh` passes the address compose published. To change the budgets for one run, set `LOAD_REQUESTS`, `LOAD_PARALLEL` or `LOAD_P95_MS`.
 
 ## Troubleshooting
 

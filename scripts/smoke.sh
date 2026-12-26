@@ -6,7 +6,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# A GATEWAY_HOST_PORT set by the caller wins over .env, as it does for docker compose.
+port_override="${GATEWAY_HOST_PORT:-}"
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
+if [ -n "$port_override" ]; then export GATEWAY_HOST_PORT="$port_override"; fi
 BASE="${1:-http://localhost:${GATEWAY_HOST_PORT:-8080}}"
 : "${AUTH_SEED_PLATFORM_ADMIN_EMAIL:?set in .env}"
 : "${AUTH_SEED_PLATFORM_ADMIN_PASSWORD:?set in .env}"
