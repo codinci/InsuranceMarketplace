@@ -223,24 +223,6 @@ class PaymentFlowIT extends AbstractPaymentIT {
   }
 
   @Test
-  void aCancellationDoesNotUndoAPaymentThatAlreadySucceeded() throws Exception {
-    UUID policy = UUID.randomUUID();
-    UUID paymentId = idOf(createIntent(TestTokens.service(), policy, AMOUNT, newKey()));
-    String token = TestTokens.customer(holderOf(policy));
-    pay(token, paymentId, newKey(), null);
-
-    publish(
-        Topics.POLICY_EVENTS,
-        policy.toString(),
-        EventTypes.POLICY_CANCELLED,
-        UUID.randomUUID(),
-        policyCancelledPayload(policy));
-    Thread.sleep(3_000);
-
-    assertThat(jsonField(getPayment(token, paymentId), "$.status")).isEqualTo("SUCCEEDED");
-  }
-
-  @Test
   void anUnknownEventTypeGoesStraightToTheDeadLetterTopic() throws Exception {
     String key = UUID.randomUUID().toString();
 

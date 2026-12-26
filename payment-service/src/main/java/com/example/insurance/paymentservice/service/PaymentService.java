@@ -83,7 +83,11 @@ public class PaymentService {
   @Transactional
   public PaymentResponse pay(
       UUID holderUserId, UUID paymentId, String idempotencyKey, boolean decline) {
-    Payment payment = ownedPayment(holderUserId, paymentId);
+    // Locked, so a cancellation or a second pay request waits until this attempt is recorded.
+    Payment payment =
+        payments
+            .findOwnForUpdate(paymentId, holderUserId)
+            .orElseThrow(() -> new ApiException(ErrorCode.PAYMENT_NOT_FOUND, "No such payment."));
     if (payment.paysOut()) {
       throw new ApiException(
           ErrorCode.PAYMENT_NOT_PAYABLE,

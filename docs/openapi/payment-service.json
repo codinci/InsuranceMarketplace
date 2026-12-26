@@ -23,6 +23,56 @@
     "description" : "Find and retry claim payouts (admin)."
   } ],
   "paths" : {
+    "/internal/payments/premiums/{id}/settlement" : {
+      "put" : {
+        "tags" : [ "Internal" ],
+        "summary" : "Say what became of a premium's policy",
+        "description" : "Idempotent on the payment id, so it needs no Idempotency-Key: a repeat changes nothing. COVERED keeps the premium. NOT_COVERED expires an unpaid premium or refunds a paid one in full, once (ADR-027).",
+        "operationId" : "settlePremium",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SettlePremiumRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Applied, now or by an earlier request"
+          },
+          "400" : {
+            "description" : "Invalid id or body (VALIDATION_FAILED)"
+          },
+          "401" : {
+            "description" : "No valid token (UNAUTHENTICATED)"
+          },
+          "403" : {
+            "description" : "Not the policy-service token (FORBIDDEN)"
+          },
+          "404" : {
+            "description" : "No premium with this id for this policy (PAYMENT_NOT_FOUND)"
+          },
+          "409" : {
+            "description" : "COVERED for a premium that was not paid (PREMIUM_NOT_PAID), or a concurrent change (CONFLICT)"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/internal/payments" : {
       "post" : {
         "tags" : [ "Internal" ],
@@ -383,6 +433,91 @@
         } ]
       }
     },
+    "/internal/payments/premiums/unsettled" : {
+      "get" : {
+        "tags" : [ "Internal" ],
+        "summary" : "List premiums whose policy's fate is not known here",
+        "description" : "For policy-service's reconciliation job (ADR-027). Ordered by payment id; pass the last id as `after` for the next page. Expired premiums are not listed.",
+        "operationId" : "unsettledPremiums",
+        "parameters" : [ {
+          "name" : "after",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100,
+            "maximum" : 500,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The next premiums; empty at the end",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UnsettledPremium"
+                  }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid after or limit (VALIDATION_FAILED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UnsettledPremium"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "No valid token (UNAUTHENTICATED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UnsettledPremium"
+                  }
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not the policy-service token (FORBIDDEN)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UnsettledPremium"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
     "/api/v1/payments" : {
       "get" : {
         "tags" : [ "Payments" ],
@@ -665,6 +800,23 @@
   },
   "components" : {
     "schemas" : {
+      "SettlePremiumRequest" : {
+        "type" : "object",
+        "description" : "Sent by policy-service (SERVICE token only): what became of the policy.",
+        "properties" : {
+          "policyId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The premium's policy; must match the payment"
+          },
+          "outcome" : {
+            "type" : "string",
+            "description" : "COVERED keeps the premium. NOT_COVERED expires an unpaid premium and refunds a paid one in full.",
+            "enum" : [ "COVERED", "NOT_COVERED" ]
+          }
+        },
+        "required" : [ "outcome", "policyId" ]
+      },
       "CreateIntentRequest" : {
         "type" : "object",
         "description" : "Sent by policy-service (SERVICE token only). The amount is the premium the server quoted; this service never reprices it.",
@@ -756,6 +908,29 @@
             "description" : "MOCK ONLY. FAIL makes the mock provider decline this attempt, so the failure path can be exercised. Leave out for a successful payment.",
             "enum" : [ "FAIL" ],
             "pattern" : "FAIL"
+          }
+        }
+      },
+      "UnsettledPremium" : {
+        "type" : "object",
+        "description" : "A premium whose policy's fate payment-service does not know yet.",
+        "properties" : {
+          "paymentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "policyId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "PENDING, FAILED or SUCCEEDED",
+            "example" : "SUCCEEDED"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       }

@@ -76,6 +76,36 @@ class PaymentTest {
   }
 
   @Test
+  void onlyAPaidPremiumCanBeSettled() {
+    Payment payment = newPayment();
+    assertThatThrownBy(() -> payment.settle(NOW)).isInstanceOf(IllegalStateException.class);
+    assertThat(payment.isSettled()).isFalse();
+    payment.recordSuccess("mock-1", NOW);
+
+    payment.settle(NOW);
+
+    assertThat(payment.isSettled()).isTrue();
+    assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+  }
+
+  @Test
+  void aPaidRefundIsNotAPremiumToSettle() {
+    Payment refund =
+        Payment.createRefund(
+            "key",
+            POLICY,
+            "POL-ACACIA-2026-000001",
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            new BigDecimal("12500.00"),
+            "KES",
+            NOW);
+    refund.recordSuccess("mock-refund-1", NOW);
+
+    assertThatThrownBy(() -> refund.settle(NOW)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
   void aRepeatedCreationIsTheSameRequestOnlyWhenPolicyAmountAndCurrencyMatch() {
     Payment payment = newPayment();
 

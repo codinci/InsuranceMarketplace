@@ -36,8 +36,9 @@ public class PaymentExpiryService {
 
   /**
    * A cancelled policy: an unpaid premium expires (M4b), and a paid one is refunded when the event
-   * names a refund (M8b, ADR-021). One transaction with the inbox row, so a redelivery does
-   * nothing.
+   * names a refund (M8b, ADR-021). A premium paid just before an {@code UNPAID} cancellation bought
+   * nothing, so it is refunded in full (ADR-027). One transaction with the inbox row, so a
+   * redelivery does nothing.
    */
   @Transactional
   public void onPolicyCancelled(UUID eventId, PolicyCancelled event) {
@@ -45,7 +46,7 @@ public class PaymentExpiryService {
       return;
     }
     payments
-        .findByReferenceTypeAndReferenceId(Payment.REFERENCE_POLICY, event.policyId())
+        .findPremiumForUpdate(event.policyId())
         .ifPresent(premium -> closePremium(eventId, premium, event));
     inbox.markApplied(eventId);
   }
@@ -57,12 +58,14 @@ public class PaymentExpiryService {
       refunds.refund(eventId, premium, event);
     } else if (premium.getStatus() == PaymentStatus.SUCCEEDED
         && PolicyCancelled.REASON_UNPAID.equals(event.reason())) {
-      // Paid just before the unpaid cancellation: reconciliation is parked (PLAN 11).
       LOG.warn(
-          "Policy cancelled as unpaid but premium {} is {}; left unchanged.",
-          premium.getId(),
-          premium.getStatus());
+          "Premium {} was paid as its policy was cancelled for non-payment; refunding it.",
+          premium.getId());
+      refunds.refundInFull(eventId.toString(), premium);
+      premium.settle(clock.instant());
     }
+    // A CUSTOMER cancellation without a refund is ambiguous here: the plan may give none, or the
+    // policy may never have started. Reconciliation asks policy-service (ADR-027).
   }
 
   private static boolean refundDue(PolicyCancelled event) {
