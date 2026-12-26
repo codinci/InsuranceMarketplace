@@ -44,7 +44,7 @@ abstract class AbstractPaymentIT {
 
   @ServiceConnection
   static final KafkaContainer KAFKA =
-      new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
+      new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2")).withStartupAttempts(3);
 
   static {
     POSTGRES.start();
