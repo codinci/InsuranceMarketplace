@@ -6,6 +6,7 @@ import com.example.insurance.events.payment.PayoutFailed;
 import com.example.insurance.events.payment.PayoutSucceeded;
 import com.example.insurance.messaging.Inbox;
 import com.example.insurance.messaging.OutboxWriter;
+import com.example.insurance.paymentservice.domain.KeyScope;
 import com.example.insurance.paymentservice.domain.Payment;
 import com.example.insurance.paymentservice.domain.PaymentStatus;
 import com.example.insurance.paymentservice.domain.PaymentTransaction;
@@ -86,7 +87,7 @@ public class PayoutService {
                   event.amountApproved(),
                   event.currency(),
                   clock.instant()));
-      attempt(payout, eventId.toString());
+      attempt(payout, KeyScope.INTERNAL, eventId.toString());
     }
     inbox.markApplied(eventId);
   }
@@ -100,7 +101,7 @@ public class PayoutService {
   public PaymentResponse retry(UUID insurerId, UUID paymentId, String idempotencyKey) {
     Payment payment = visiblePayout(insurerId, paymentId);
 
-    Optional<PaymentTransaction> earlier = transactions.findByIdempotencyKey(idempotencyKey);
+    Optional<PaymentTransaction> earlier = transactions.findByClientKey(idempotencyKey);
     if (earlier.isPresent()) {
       PaymentTransaction attempt = earlier.get();
       if (!attempt.getPaymentId().equals(paymentId)) {
@@ -113,7 +114,7 @@ public class PayoutService {
       throw new ApiException(
           ErrorCode.PAYOUT_NOT_RETRYABLE, "Only a failed payout can be retried.");
     }
-    attempt(payment, idempotencyKey);
+    attempt(payment, KeyScope.CLIENT, idempotencyKey);
     return PaymentResponse.of(payment, payment.getStatus());
   }
 
@@ -137,7 +138,7 @@ public class PayoutService {
   }
 
   /** One attempt: ask the provider, write the ledger row, update the status, queue the event. */
-  private void attempt(Payment payment, String idempotencyKey) {
+  private void attempt(Payment payment, KeyScope keyScope, String idempotencyKey) {
     Instant now = clock.instant();
     MockPaymentProvider.Charge result =
         provider.payout(payment.getHolderUserId(), payment.getAmount(), payment.getCurrency());
@@ -146,6 +147,7 @@ public class PayoutService {
       transactions.save(
           PaymentTransaction.succeeded(
               payment.getId(),
+              keyScope,
               idempotencyKey,
               payment.getAmount(),
               payment.getCurrency(),
@@ -171,6 +173,7 @@ public class PayoutService {
       transactions.save(
           PaymentTransaction.failed(
               payment.getId(),
+              keyScope,
               idempotencyKey,
               payment.getAmount(),
               payment.getCurrency(),

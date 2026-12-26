@@ -1,6 +1,6 @@
 # ADR-021: customer cancellation, the refund rule and refunds
 
-- **Status:** Accepted (2026-11-26). Implemented in M8b. Decision 3 and the lag it accepted are amended by [ADR-028](ADR-028-claim-evidence-before-refund.md): claim-service confirms the count before a refund.
+- **Status:** Accepted (2026-11-26). Implemented in M8b. Decision 3 and the lag it accepted are amended by [ADR-028](ADR-028-claim-evidence-before-refund.md): claim-service confirms the count before a refund. [ADR-027](ADR-027-premium-reconciliation.md) adds a full refund for a policy that never took effect.
 - **Context:** D7 makes the cancellation and refund rule data in each plan (`cancellation.noticeDays`, `refund.model`, `noRefundAfterMonths`, `noRefundIfClaims`), and the terms snapshot has carried it since M4a, but nothing evaluated it. A paid policy could not be cancelled, and payment-service only logged a warning when a cancelled policy had a paid premium. M8b closes the policy lifecycle. The `PolicyCancelled` shape is an expensive-to-change decision (PLAN 20.6), so its change was reviewed with the owner in plan mode.
 
 ## Decision

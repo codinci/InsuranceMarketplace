@@ -26,10 +26,11 @@ When an ADR changes an earlier one, the earlier file says so in its status line,
 | [018](ADR-018-payout-saga.md) | The claim payout saga | Accepted (2026-11-22). Implemented in M7. |
 | [019](ADR-019-dead-letter-replay.md) | Replaying dead letters | Accepted (2026-11-24). Implemented in M8a. |
 | [020](ADR-020-notification-service-and-event-recipients.md) | notification-service, and who an event is for | Accepted (2026-11-24). Implemented in M8a. |
-| [021](ADR-021-cancellation-and-refunds.md) | Customer cancellation, the refund rule and refunds | Accepted (2026-11-26). Implemented in M8b. Decision 3 (the claim count) amended by ADR-028. |
+| [021](ADR-021-cancellation-and-refunds.md) | Customer cancellation, the refund rule and refunds | Accepted (2026-11-26). Implemented in M8b. ADR-027 adds a full refund for a policy that never took effect. Decision 3 (the claim count) amended by ADR-028. |
 | [022](ADR-022-policy-expiry-and-shedlock.md) | Policy expiry and ShedLock for scheduled jobs | Accepted (2026-11-26). Implemented in M8b. |
 | [023](ADR-023-security-hardening.md) | Security hardening: error codes, route checks, log safety and public API docs | Accepted (2026-11-29). Implemented in M9a. |
 | [024](ADR-024-coverage-floor-and-package-gates.md) | Coverage floor 85% and per-package gates | Accepted (2026-11-29). Implemented in M9b. Amends ADR-004 (the 70% floor). |
 | [025](ADR-025-dependency-vulnerability-scan.md) | Dependency vulnerability scan (OWASP) in CI | Accepted (2026-11-29). Implemented in M9b. Fulfils PLAN 16.2 G3 and ADR-004's note that the OWASP check was due before M9. |
 | [026](ADR-026-dompurify-scan-exception.md) | Temporary scan exception for DOMPurify in Swagger UI | Accepted (2026-12-26). Expires 2027-01-25. |
+| [027](ADR-027-premium-reconciliation.md) | Premium reconciliation | Accepted (2026-12-26). Amends ADR-021 for policies that never took effect. |
 | [028](ADR-028-claim-evidence-before-refund.md) | claim-service confirms the claim count before a refund | Accepted (2026-12-26). Amends ADR-021. |

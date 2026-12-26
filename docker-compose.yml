@@ -216,6 +216,8 @@ services:
       POLICY_SERVICE_AUTH_SECRET: ${SERVICE_SECRET_POLICY_SERVICE}
       # How often the expiry job looks for ended policies (M8b). The job also runs once at start-up.
       POLICY_EXPIRY_CHECK_DELAY_MS: ${POLICY_EXPIRY_CHECK_DELAY_MS:-3600000}
+      # How often premiums in payment-service are compared with the policies (ADR-027). Also runs once at start-up.
+      POLICY_RECONCILIATION_CHECK_DELAY_MS: ${POLICY_RECONCILIATION_CHECK_DELAY_MS:-300000}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health >/dev/null 2>&1 || exit 1"]
       interval: 10s
