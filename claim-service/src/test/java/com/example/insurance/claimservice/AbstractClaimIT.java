@@ -40,13 +40,21 @@ public abstract class AbstractClaimIT {
 
   @ServiceConnection
   static final KafkaContainer KAFKA =
-      new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
+      new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2")).withStartupAttempts(3);
 
   static final PolicyServiceStub POLICY_SERVICE = PolicyServiceStub.start();
 
   static {
     POSTGRES.start();
     KAFKA.start();
+  }
+
+  @DynamicPropertySource
+  static void consumerSession(DynamicPropertyRegistry registry) {
+    // A context that closes while its consumers are joining can leave a dead member in the group.
+    // The next context gets no partitions until that member's session ends: 45 s by default, longer
+    // than the tests wait.
+    registry.add("spring.kafka.consumer.properties.session.timeout.ms", () -> "10000");
   }
 
   @DynamicPropertySource

@@ -31,3 +31,4 @@ When an ADR changes an earlier one, the earlier file says so in its status line,
 | [023](ADR-023-security-hardening.md) | Security hardening: error codes, route checks, log safety and public API docs | Accepted (2026-11-29). Implemented in M9a. |
 | [024](ADR-024-coverage-floor-and-package-gates.md) | Coverage floor 85% and per-package gates | Accepted (2026-11-29). Implemented in M9b. Amends ADR-004 (the 70% floor). |
 | [025](ADR-025-dependency-vulnerability-scan.md) | Dependency vulnerability scan (OWASP) in CI | Accepted (2026-11-29). Implemented in M9b. Fulfils PLAN 16.2 G3 and ADR-004's note that the OWASP check was due before M9. |
+| [026](ADR-026-dompurify-scan-exception.md) | Temporary scan exception for DOMPurify in Swagger UI | Accepted (2026-12-26). Expires 2027-01-25. |

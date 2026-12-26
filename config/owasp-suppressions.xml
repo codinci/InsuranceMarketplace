@@ -2,7 +2,19 @@
 <!--
   Known false positives and accepted risks for the dependency scan (ADR-025). Every suppression needs
   a comment with the CVE id, why it does not apply or is accepted, and who decided, and an ADR entry.
-  Empty on purpose: add an entry only when the scan reports something that does not apply here.
+  Add an entry only when the scan reports something that does not apply here, limit it to the file
+  concerned, and give it an "until" date so that it is looked at again.
 -->
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <!--
+    CVE-2026-144292 (DOMPurify before 3.5.0). Decided by the owner, 2026-12-26 (ADR-026).
+    It needs sanitize() with SAFE_FOR_TEMPLATES and a template engine that compiles the result.
+    Swagger UI calls sanitize() once, without that option and with form tags forbidden, and renders
+    with React. No Swagger UI release bundles 3.5.0 yet. Remove this entry when one does.
+  -->
+  <suppress until="2027-01-25Z">
+    <notes>Swagger UI 5.36.0 does not use the vulnerable DOMPurify option (ADR-026).</notes>
+    <filePath regex="true">.*swagger-ui-5\.36\.0\.jar.*swagger-ui(-es)?-bundle\.js</filePath>
+    <cve>CVE-2026-144292</cve>
+  </suppress>
 </suppressions>

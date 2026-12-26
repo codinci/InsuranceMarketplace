@@ -17,6 +17,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -36,11 +38,19 @@ abstract class AbstractNotificationIT {
 
   @ServiceConnection
   static final KafkaContainer KAFKA =
-      new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
+      new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2")).withStartupAttempts(3);
 
   static {
     POSTGRES.start();
     KAFKA.start();
+  }
+
+  @DynamicPropertySource
+  static void consumerSession(DynamicPropertyRegistry registry) {
+    // A context that closes while its consumers are joining can leave a dead member in the group.
+    // The next context gets no partitions until that member's session ends: 45 s by default, longer
+    // than the tests wait.
+    registry.add("spring.kafka.consumer.properties.session.timeout.ms", () -> "10000");
   }
 
   @Autowired protected KafkaTemplate<String, String> kafka;
