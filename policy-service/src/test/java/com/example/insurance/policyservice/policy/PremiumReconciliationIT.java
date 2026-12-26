@@ -5,12 +5,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.example.insurance.events.EventTypes;
 import com.example.insurance.events.payment.PremiumPaid;
+import com.example.insurance.policyservice.config.PaymentClientProperties;
 import com.example.insurance.policyservice.policy.service.PolicyLifecycleService;
 import com.example.insurance.policyservice.policy.service.PremiumDecision;
 import com.example.insurance.policyservice.policy.service.PremiumReconciliationJob;
+import com.example.insurance.policyservice.policy.service.PremiumSettlementClient;
+import com.example.insurance.policyservice.policy.service.ServiceTokens;
 import com.example.insurance.policyservice.support.PaymentServiceStub;
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,6 +47,7 @@ class PremiumReconciliationIT extends AbstractPolicyFlowIT {
   @Autowired PremiumReconciliationJob job;
   @Autowired PolicyLifecycleService lifecycle;
   @Autowired JdbcTemplate jdbc;
+  @Autowired ServiceTokens tokens;
 
   private Bought policy;
 
@@ -201,6 +207,49 @@ class PremiumReconciliationIT extends AbstractPolicyFlowIT {
   }
 
   @Test
+  void aPremiumThatAlwaysTimesOutDoesNotHoldUpTheOnesAfterIt() throws Exception {
+    UUID stuck = new UUID(0L, 1L);
+    PAYMENTS.unsettled(stuck, UUID.randomUUID(), "SUCCEEDED", LONG_AGO);
+    PAYMENTS.neverAnswer(stuck);
+    listed("SUCCEEDED");
+
+    assertThat(impatientJob().reconcile(NOW)).isEqualTo(1);
+
+    assertThat(answerFor(policy.paymentId())).isEqualTo("COVERED");
+    assertThat(statusOf(policy.policyId())).isEqualTo("ACTIVE");
+    assertThat(PAYMENTS.silentCalls()).isEqualTo(1);
+  }
+
+  @Test
+  void manyTimeoutsEndTheRunButTheNextRunsReachEveryoneElse() {
+    List<UUID> stuck = new ArrayList<>();
+    for (int i = 1; i <= 7; i++) {
+      UUID id = new UUID(0L, i);
+      stuck.add(id);
+      PAYMENTS.unsettled(id, UUID.randomUUID(), "SUCCEEDED", LONG_AGO);
+      PAYMENTS.neverAnswer(id);
+    }
+    UUID last = new UUID(-1L, -1L);
+    PAYMENTS.unsettled(last, UUID.randomUUID(), "SUCCEEDED", LONG_AGO);
+    PremiumReconciliationJob impatient = impatientJob();
+
+    // Bounded: five calls without an answer, then no more.
+    assertThat(impatient.reconcile(NOW)).isZero();
+    assertThat(PAYMENTS.silentCalls()).isEqualTo(5);
+    assertThat(PAYMENTS.settled()).isEmpty();
+
+    // Goes on with the sixth and seventh, reaches the healthy one, then starts again.
+    assertThat(impatient.reconcile(NOW)).isEqualTo(1);
+    assertThat(answerFor(last)).isEqualTo("NOT_COVERED");
+    assertThat(PAYMENTS.silentCalls()).isEqualTo(10);
+
+    // The skipped ones are not forgotten: they are settled once they answer.
+    PAYMENTS.clearPremiums();
+    stuck.forEach(id -> PAYMENTS.unsettled(id, UUID.randomUUID(), "SUCCEEDED", LONG_AGO));
+    assertThat(impatient.reconcile(NOW)).isEqualTo(7);
+  }
+
+  @Test
   void everyPageIsRead() {
     for (int i = 0; i < 205; i++) {
       PAYMENTS.unsettled(UUID.randomUUID(), UUID.randomUUID(), "PENDING", LONG_AGO);
@@ -254,6 +303,22 @@ class PremiumReconciliationIT extends AbstractPolicyFlowIT {
     lockUntil("-1 second");
     job.run();
     assertThat(PAYMENTS.settled()).hasSize(1);
+  }
+
+  /** The job with a short read timeout, so a call without an answer costs half a second. */
+  private PremiumReconciliationJob impatientJob() {
+    PaymentClientProperties properties =
+        new PaymentClientProperties(
+            URI.create(PAYMENTS.baseUrl()),
+            Duration.ofSeconds(1),
+            Duration.ofMillis(500),
+            1,
+            Duration.ofMillis(10));
+    return new PremiumReconciliationJob(
+        new PremiumSettlementClient(properties, tokens),
+        lifecycle,
+        Clock.systemUTC(),
+        Duration.ofHours(1));
   }
 
   private void lockUntil(String interval) {

@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -42,6 +43,8 @@ public final class PaymentServiceStub {
   private final Map<UUID, Unsettled> unsettled = new ConcurrentHashMap<>();
   private final List<Settled> settled = new CopyOnWriteArrayList<>();
   private final Set<UUID> refusedSettlements = ConcurrentHashMap.newKeySet();
+  private final Set<UUID> silentSettlements = ConcurrentHashMap.newKeySet();
+  private final AtomicInteger silentCalls = new AtomicInteger();
   private final AtomicInteger tokenRequests = new AtomicInteger();
   private final AtomicInteger failuresLeft = new AtomicInteger();
   private volatile boolean down;
@@ -57,6 +60,8 @@ public final class PaymentServiceStub {
       server.createContext("/internal/service-token", stub::token);
       server.createContext("/internal/payments", stub::payments);
       server.createContext("/internal/payments/premiums", stub::premiums);
+      // One thread per call, so a call left hanging does not hold up the others.
+      server.setExecutor(Executors.newCachedThreadPool(Thread.ofPlatform().daemon().factory()));
       server.start();
       return stub;
     } catch (IOException e) {
@@ -102,6 +107,16 @@ public final class PaymentServiceStub {
     refusedSettlements.add(paymentId);
   }
 
+  /** Settling this premium gets no answer at all, so the caller times out. */
+  public void neverAnswer(UUID paymentId) {
+    silentSettlements.add(paymentId);
+  }
+
+  /** How many calls were left without an answer. */
+  public int silentCalls() {
+    return silentCalls.get();
+  }
+
   public void acceptSettlements() {
     refusedSettlements.clear();
   }
@@ -110,6 +125,8 @@ public final class PaymentServiceStub {
     unsettled.clear();
     settled.clear();
     refusedSettlements.clear();
+    silentSettlements.clear();
+    silentCalls.set(0);
   }
 
   public List<Settled> settled() {
@@ -152,6 +169,11 @@ public final class PaymentServiceStub {
       respond(exchange, 503, "{\"code\":\"UNAVAILABLE\"}");
     } else if ("PUT".equals(exchange.getRequestMethod())) {
       UUID paymentId = UUID.fromString(exchange.getRequestURI().getPath().split("/")[4]);
+      if (silentSettlements.contains(paymentId)) {
+        // The exchange stays open; the caller gives up and closes it.
+        silentCalls.incrementAndGet();
+        return;
+      }
       if (refusedSettlements.contains(paymentId)) {
         respond(exchange, 500, "{\"code\":\"INTERNAL_ERROR\"}");
         return;

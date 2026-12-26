@@ -28,10 +28,22 @@ public class PremiumReconciliationJob {
   private static final Logger LOG = LoggerFactory.getLogger(PremiumReconciliationJob.class);
   private static final int PAGE_SIZE = 100;
 
+  /** Calls without an answer (no connection or a timeout) that end a run. */
+  static final int MAX_UNREACHABLE = 5;
+
+  private enum Result {
+    SETTLED,
+    LEFT,
+    UNREACHABLE
+  }
+
   private final PremiumSettlementClient payments;
   private final PolicyLifecycleService lifecycle;
   private final Clock clock;
   private final Duration orphanAge;
+
+  /** Where a run that stopped early got to; null when the last one saw every premium. */
+  private UUID lastTried;
 
   public PremiumReconciliationJob(
       PremiumSettlementClient payments,
@@ -54,53 +66,85 @@ public class PremiumReconciliationJob {
   }
 
   /**
-   * One pass over every unsettled premium. Returns how many were settled. Tests call it with a
-   * chosen instant instead of moving the clock.
+   * One pass over the unsettled premiums, from where the last run stopped and round to there again.
+   * Returns how many were settled. Tests call it with a chosen instant instead of moving the clock.
+   *
+   * <p>An answer that times out is skipped. After {@link #MAX_UNREACHABLE} of them the run stops,
+   * so an outage costs seconds; the next run goes on with the premium after the last one tried, so
+   * premiums that always time out cannot keep the others from their turn.
    */
-  public int reconcile(Instant now) {
+  public synchronized int reconcile(Instant now) {
+    UUID start = lastTried;
+    UUID after = start;
+    boolean fromTheBeginning = start == null;
     int settled = 0;
-    UUID after = null;
+    int unreachable = 0;
     try {
       while (true) {
         List<UnsettledPremium> page = payments.unsettled(after, PAGE_SIZE);
         for (UnsettledPremium premium : page) {
-          if (settleOne(premium, now)) {
-            settled++;
+          if (fromTheBeginning && start != null && isAfter(premium.paymentId(), start)) {
+            lastTried = null;
+            return finished(settled);
           }
+          Result result = settleOne(premium, now);
           after = premium.paymentId();
+          lastTried = after;
+          if (result == Result.SETTLED) {
+            settled++;
+          } else if (result == Result.UNREACHABLE && ++unreachable == MAX_UNREACHABLE) {
+            LOG.warn("Premium reconciliation stopped after {} unanswered calls.", unreachable);
+            return finished(settled);
+          }
         }
-        if (page.size() < PAGE_SIZE) {
-          break;
+        if (page.size() == PAGE_SIZE) {
+          continue;
         }
+        if (fromTheBeginning) {
+          lastTried = null;
+          return finished(settled);
+        }
+        fromTheBeginning = true;
+        after = null;
       }
     } catch (RestClientException | IllegalStateException e) {
       LOG.warn("Premium reconciliation stopped early; the next run continues: {}", e.toString());
+      return finished(settled);
     }
+  }
+
+  private static int finished(int settled) {
     if (settled > 0) {
       LOG.info("Settled {} premiums.", settled);
     }
     return settled;
   }
 
-  /** One failing premium is left for the next run; only an unreachable service ends this one. */
-  private boolean settleOne(UnsettledPremium premium, Instant now) {
+  /** payment-service's order: a database compares UUIDs as text, Java's own compareTo does not. */
+  private static boolean isAfter(UUID id, UUID other) {
+    return id.toString().compareTo(other.toString()) > 0;
+  }
+
+  /** One failing premium is left for a later run and never ends this one by itself. */
+  private Result settleOne(UnsettledPremium premium, Instant now) {
     try {
       PremiumDecision decision =
           lifecycle.reconcilePremium(premium.policyId(), premium.paymentId(), premium.paid());
       if (decision == PremiumDecision.WAIT
           || decision == PremiumDecision.UNKNOWN_POLICY && !isOrphan(premium, now)) {
-        return false;
+        return Result.LEFT;
       }
       payments.answer(premium, decision == PremiumDecision.COVERED);
-      return true;
+      return Result.SETTLED;
     } catch (ObjectOptimisticLockingFailureException e) {
       LOG.info("Policy {} changed while being reconciled; skipped.", premium.policyId());
     } catch (ResourceAccessException e) {
-      throw e;
+      LOG.warn("No answer for premium {}: {}", premium.paymentId(), e.toString());
+      return Result.UNREACHABLE;
     } catch (RuntimeException e) {
       LOG.error("Premium {} could not be reconciled: {}", premium.paymentId(), e.toString());
     }
-    return false;
+    return Result.LEFT;
   }
 
   /**
