@@ -5,6 +5,7 @@ import com.example.insurance.events.payment.RefundFailed;
 import com.example.insurance.events.payment.RefundSucceeded;
 import com.example.insurance.events.policy.PolicyCancelled;
 import com.example.insurance.messaging.OutboxWriter;
+import com.example.insurance.paymentservice.domain.KeyScope;
 import com.example.insurance.paymentservice.domain.Payment;
 import com.example.insurance.paymentservice.domain.PaymentStatus;
 import com.example.insurance.paymentservice.domain.PaymentTransaction;
@@ -100,7 +101,7 @@ public class RefundService {
                 amount,
                 premium.getCurrency(),
                 clock.instant()));
-    attempt(refund, intentKey);
+    attempt(refund, KeyScope.INTERNAL, intentKey);
   }
 
   /**
@@ -112,7 +113,7 @@ public class RefundService {
   public PaymentResponse retry(UUID insurerId, UUID paymentId, String idempotencyKey) {
     Payment refund = visibleRefund(insurerId, paymentId);
 
-    Optional<PaymentTransaction> earlier = transactions.findByIdempotencyKey(idempotencyKey);
+    Optional<PaymentTransaction> earlier = transactions.findByClientKey(idempotencyKey);
     if (earlier.isPresent()) {
       PaymentTransaction attempt = earlier.get();
       if (!attempt.getPaymentId().equals(paymentId)) {
@@ -125,7 +126,7 @@ public class RefundService {
       throw new ApiException(
           ErrorCode.REFUND_NOT_RETRYABLE, "Only a failed refund can be retried.");
     }
-    attempt(refund, idempotencyKey);
+    attempt(refund, KeyScope.CLIENT, idempotencyKey);
     return PaymentResponse.of(refund, refund.getStatus());
   }
 
@@ -149,7 +150,7 @@ public class RefundService {
   }
 
   /** One attempt: ask the provider, write the ledger row, update the status, queue the event. */
-  private void attempt(Payment refund, String idempotencyKey) {
+  private void attempt(Payment refund, KeyScope keyScope, String idempotencyKey) {
     Instant now = clock.instant();
     MockPaymentProvider.Charge result =
         provider.refund(refund.getHolderUserId(), refund.getAmount(), refund.getCurrency());
@@ -158,6 +159,7 @@ public class RefundService {
       transactions.save(
           PaymentTransaction.succeeded(
               refund.getId(),
+              keyScope,
               idempotencyKey,
               refund.getAmount(),
               refund.getCurrency(),
@@ -183,6 +185,7 @@ public class RefundService {
       transactions.save(
           PaymentTransaction.failed(
               refund.getId(),
+              keyScope,
               idempotencyKey,
               refund.getAmount(),
               refund.getCurrency(),

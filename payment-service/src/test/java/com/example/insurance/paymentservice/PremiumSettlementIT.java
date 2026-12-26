@@ -275,6 +275,29 @@ class PremiumSettlementIT extends AbstractPaymentIT {
   }
 
   @Test
+  void aCustomerKeyEqualToTheRefundsOwnKeyCannotBlockTheRefundOrLoseItsReplay() throws Exception {
+    UUID premium = premium();
+    String taken = "unsettled-premium:" + premium;
+    String customer = TestTokens.customer(holder);
+    assertThat(jsonField(pay(customer, premium, taken, null), "$.status")).isEqualTo("SUCCEEDED");
+
+    assertThat(settleStatus(premium, policy, "NOT_COVERED")).isEqualTo(204);
+    assertThat(settleStatus(premium, policy, "NOT_COVERED")).isEqualTo(204);
+
+    assertRefundAttempts(1);
+    assertThat(refund().getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+    assertThat(transactions.countByPaymentId(refund().getId())).isEqualTo(1);
+    // The customer's key still replays the customer's own attempt, and nothing else.
+    assertThat(jsonField(pay(customer, premium, taken, null), "$.id"))
+        .isEqualTo(premium.toString());
+    assertThat(transactions.countByPaymentId(premium)).isEqualTo(1);
+    UUID otherPolicy = UUID.randomUUID();
+    UUID other = idOf(createIntent(TestTokens.service(), otherPolicy, AMOUNT, newKey()));
+    MvcResult reused = pay(TestTokens.customer(holderOf(otherPolicy)), other, taken, null);
+    assertThat(jsonField(reused, "$.code")).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+  }
+
+  @Test
   void aDeclinedRefundIsLeftToAnAdminAndParallelRetriesPayItOnce() throws Exception {
     UUID premium = paidPremium();
     doReturn(DECLINED).when(provider).refund(eq(holder), any(), any());

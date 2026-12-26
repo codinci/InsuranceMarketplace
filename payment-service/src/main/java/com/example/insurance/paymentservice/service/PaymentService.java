@@ -4,6 +4,7 @@ import com.example.insurance.events.EventTypes;
 import com.example.insurance.events.payment.PremiumFailed;
 import com.example.insurance.events.payment.PremiumPaid;
 import com.example.insurance.messaging.OutboxWriter;
+import com.example.insurance.paymentservice.domain.KeyScope;
 import com.example.insurance.paymentservice.domain.Payment;
 import com.example.insurance.paymentservice.domain.PaymentStatus;
 import com.example.insurance.paymentservice.domain.PaymentTransaction;
@@ -94,7 +95,7 @@ public class PaymentService {
           "A payout or refund is paid out to you; there is nothing to pay.");
     }
 
-    Optional<PaymentTransaction> earlier = transactions.findByIdempotencyKey(idempotencyKey);
+    Optional<PaymentTransaction> earlier = transactions.findByClientKey(idempotencyKey);
     if (earlier.isPresent()) {
       PaymentTransaction attempt = earlier.get();
       if (!attempt.getPaymentId().equals(paymentId)) {
@@ -119,6 +120,7 @@ public class PaymentService {
       transactions.save(
           PaymentTransaction.succeeded(
               payment.getId(),
+              KeyScope.CLIENT,
               idempotencyKey,
               payment.getAmount(),
               payment.getCurrency(),
@@ -143,6 +145,7 @@ public class PaymentService {
       transactions.save(
           PaymentTransaction.failed(
               payment.getId(),
+              KeyScope.CLIENT,
               idempotencyKey,
               payment.getAmount(),
               payment.getCurrency(),
