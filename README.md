@@ -61,7 +61,7 @@ bash scripts/verify.sh                # the full gate, as CI runs it (see below)
 ./mvnw spotless:apply                 # format Java
 ```
 
-`scripts/verify.sh` runs, in order: the Maven build (`clean verify`), the OWASP dependency scan (only when `NVD_API_KEY` is set; CI fails without it), Hadolint on each Dockerfile, the full compose stack with `smoke.sh`, and `load-smoke.sh`. It needs Docker and enough memory for the full stack.
+`scripts/verify.sh` runs, in order: a check of the CI setup and Hadolint on each Dockerfile, the Maven build (`clean verify`), the OWASP dependency scan (only when `NVD_API_KEY` is set; CI fails without it), the full compose stack with `smoke.sh`, and `load-smoke.sh`. It needs Docker and enough memory for the full stack.
 
 The build enforces these gates, all in the root [pom.xml](pom.xml):
 
@@ -69,7 +69,7 @@ The build enforces these gates, all in the root [pom.xml](pom.xml):
 - **Coverage (JaCoCo)**: each module's line coverage must be at least **85%** (`coverage.line.minimum`, ADR-024; this raised the 70% floor of ADR-004). The `rules`, `rating`, `statemachine` and `adjudication` packages, wherever a module has them, must reach at least **90% line** and **85% branch** coverage.
 - **Dependency scan (OWASP dependency-check 13.0.0)**: runs under `-Powasp`. Fails at CVSS **7** or higher. Suppressions are in `config/owasp-suppressions.xml` (ADR-025).
 
-CI runs `scripts/verify.sh` and the dependency scan with the `NVD_API_KEY` repository secret (see `.github/workflows/ci.yml`).
+CI runs the same stages of `scripts/verify.sh` on separate runners, with the `NVD_API_KEY` repository secret for the scan (see `.github/workflows/ci.yml` and [ADR-029](docs/adr/ADR-029-parallel-ci.md)). The check `Full gate (scripts/verify.sh)` passes only when every stage did.
 
 ## Services and architecture
 
@@ -102,7 +102,7 @@ common-starter/        cross-cutting starter code
 common-messaging/      outbox, inbox, relay, dead letters
 infra-tests/           Testcontainers infrastructure tests
 docs/                  adr/, learning/, openapi/, runbook.md, events.md, catalogue-schema.md, error-codes.md
-scripts/               setup-hooks.sh, make-env.sh, verify.sh, smoke.sh, load-smoke.sh, hooks/
+scripts/               setup-hooks.sh, make-env.sh, verify.sh, check-ci.sh, smoke.sh, load-smoke.sh, hooks/
 config/                checkstyle.xml, owasp-suppressions.xml, postgres/ (init SQL)
 .githooks/             pre-commit hook, enabled by scripts/setup-hooks.sh
 .github/workflows/     ci.yml

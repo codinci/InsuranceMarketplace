@@ -6,6 +6,7 @@ import com.example.insurance.events.EventEnvelope;
 import com.example.insurance.policyservice.catalogue.CatalogueFixtures;
 import com.example.insurance.policyservice.support.ClaimServiceStub;
 import com.example.insurance.policyservice.support.PaymentServiceStub;
+import com.example.insurance.policyservice.support.TestBusinessCalendar;
 import com.example.insurance.policyservice.support.TestJwtConfig;
 import com.example.insurance.policyservice.support.TestTokens;
 import com.jayway.jsonpath.JsonPath;
@@ -50,7 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestJwtConfig.class)
+@Import({TestJwtConfig.class, TestBusinessCalendar.class})
 public abstract class AbstractPolicyIT {
 
   @ServiceConnection

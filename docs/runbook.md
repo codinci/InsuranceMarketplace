@@ -265,6 +265,8 @@ Times are UTC. A lock frees itself at `lock_until` (at most ten minutes after a 
 
 ## Quality gates (M9b)
 
+**CI runs the gate in parallel (ADR-029).** `scripts/verify.sh` with no argument runs everything in order; run that locally. CI runs its stages on separate runners: `verify.sh maven <modules>`, `verify.sh static`, `verify.sh scan` and `verify.sh smoke`. When `Full gate (scripts/verify.sh)` fails, its log names the stage; open that job for the cause. After adding a module, add it to one `modules:` group in `.github/workflows/ci.yml` and to the build stage of every Dockerfile; `scripts/check-ci.sh` fails while a module is in no group or the build stages differ. `verify.sh maven` installs the common modules' snapshot jars into the local Maven repository.
+
 **Coverage (ADR-024).** Every module must reach 85% line coverage. The `rules`, `statemachine`, `adjudication` and `rating` packages must reach 90% line and 85% branch. A failure names the module or package and the figure. To see the numbers, open `<module>/target/site/jacoco/index.html` after `./mvnw verify`.
 
 **Dependency scan (ADR-025).** `scripts/verify.sh` runs the OWASP scan when `NVD_API_KEY` is set. CI needs that key as a repository secret named `NVD_API_KEY`; without it the CI run fails by design. Locally, without the key, the scan is skipped with a message. The scan fails at CVSS 7 or higher. A finding is fixed by upgrading the dependency. If it does not apply, add a suppression to `config/owasp-suppressions.xml` with the CVE id, the reason and the decision-maker, and record it in an ADR.

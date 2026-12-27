@@ -1,6 +1,6 @@
 # ADR-004: Quality gates are part of the build
 
-- **Status:** Accepted (2026-11-18). Demonstrated in M0a. The 70% module floor below was raised to 85% by ADR-024 (M9b).
+- **Status:** Accepted (2026-11-18). Demonstrated in M0a. The 70% module floor below was raised to 85% by ADR-024 (M9b). ADR-029 runs the G3 stages in parallel.
 - **Context:** The owner is learning Java and Spring and wants guardrails that do not depend on remembering rules. PLAN 16 requires lint, static analysis and tests at every step, enforced by the build, git hooks and CI from the first milestone.
 
 ## Decision

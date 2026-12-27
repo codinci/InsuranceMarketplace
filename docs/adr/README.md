@@ -34,3 +34,4 @@ When an ADR changes an earlier one, the earlier file says so in its status line,
 | [026](ADR-026-dompurify-scan-exception.md) | Temporary scan exception for DOMPurify in Swagger UI | Accepted (2026-12-26). Expires 2027-01-25. |
 | [027](ADR-027-premium-reconciliation.md) | Premium reconciliation | Accepted (2026-12-26). Amends ADR-021 for policies that never took effect. |
 | [028](ADR-028-claim-evidence-before-refund.md) | claim-service confirms the claim count before a refund | Accepted (2026-12-26). Amends ADR-021. |
+| [029](ADR-029-parallel-ci.md) | CI runs the full gate on parallel runners | Accepted (2026-12-26). Amends ADR-004 (how G3 runs). |
