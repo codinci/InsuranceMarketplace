@@ -5,7 +5,7 @@
 
 ## Where the time went
 
-Medians from the logs of those six runs (51948949644, 51964321394, 51964832224, 51969850918, 51972087612, 51974965001):
+Timings from the logs of those six runs (51948949644, 51964321394, 51964832224, 51969850918, 51972087612, 51974965001):
 
 | Part | Seconds |
 |---|---|
@@ -37,7 +37,13 @@ Most of a module's time is its integration tests, which wait for containers and 
 
 ## Measured result
 
-Pending: the pull request's runs are the first measurement.
+The first successful [parallel run](https://github.com/codinci/InsuranceMarketplace/actions/runs/52053130262) on commit `65722f5` took **4m 45s** from the first job's first log line to the final required check's last line. This includes the wait for the final check to start. The six earlier full gates had a median of 14m 56s. This sample was 68% faster, below the 7m 28s target. Repeat the measurement across successful runs to assess the median.
+
+All seven jobs passed. The Maven groups ran 446, 222 and 150 tests respectively, matching the 818 tests in [the earlier combined run](https://github.com/codinci/InsuranceMarketplace/actions/runs/51974965001), with none skipped. The scan generated the OWASP report and the load test met its budgets.
+
+Smoke and load took 4m 24s. The longest Maven group took 3m 43s. Adding up all seven jobs gives 15m 42s of logged runner time before billing adjustments. The jobs overlap, so this total measures resource use separately from elapsed time.
+
+The first attempted parallel run failed when a quote test crossed midnight in Nairobi. Policy integration tests now share a fixed business date with their fixtures. Production clocks are unchanged.
 
 ## Alternatives rejected
 
