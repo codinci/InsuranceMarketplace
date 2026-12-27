@@ -13,11 +13,32 @@ HADOLINT_IMAGE="hadolint/hadolint:v2.12.0"
 
 step() { printf '\n== %s\n' "$1"; }
 
+# Retry only image downloads, never a failed check or an application start.
+pull_with_retry() {
+  local attempt output status
+  for attempt in 1 2 3; do
+    if output=$("$@" 2>&1); then
+      return 0
+    else
+      status=$?
+    fi
+    printf '%s\n' "$output" >&2
+    if [ "$attempt" -eq 3 ] || ! grep -Eiq '(502 Bad Gateway|503 Service Unavailable|504 Gateway Time-out|504 Gateway Timeout)|connection reset by peer|i/o timeout|TLS handshake timeout' <<< "$output"; then
+      return "$status"
+    fi
+    echo "Transient image pull failure. Retrying in $((attempt * 5)) seconds." >&2
+    sleep "$((attempt * 5))"
+  done
+}
+
 static_stage() {
   step "CI covers every module, and the Dockerfiles share one build stage"
   bash scripts/check-ci.sh
 
   step "Hadolint on every Dockerfile"
+  if [ "${CI:-}" = true ] && ! docker image inspect "$HADOLINT_IMAGE" >/dev/null 2>&1; then
+    pull_with_retry docker pull --quiet "$HADOLINT_IMAGE"
+  fi
   while IFS= read -r dockerfile; do
     echo "linting ${dockerfile}"
     docker run --rm -i "${HADOLINT_IMAGE}" < "${dockerfile}"
@@ -72,6 +93,9 @@ smoke_stage() {
   if [ ! -f .env ]; then
     echo "no .env found: writing a throwaway one with random secrets (scripts/make-env.sh)"
     bash scripts/make-env.sh > .env
+  fi
+  if [ "${CI:-}" = true ]; then
+    pull_with_retry docker compose --profile full pull --quiet --ignore-buildable --policy missing
   fi
   already_running=$(docker compose --profile full ps -q api-gateway 2>/dev/null || true)
   if [ -z "${already_running}" ]; then
