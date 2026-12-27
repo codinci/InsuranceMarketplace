@@ -9,6 +9,7 @@ import com.example.insurance.events.EventTypes;
 import com.example.insurance.events.payment.PremiumPaid;
 import com.example.insurance.policyservice.AbstractPolicyIT;
 import com.example.insurance.policyservice.policy.messaging.Topics;
+import com.example.insurance.policyservice.support.TestBusinessCalendar;
 import com.example.insurance.policyservice.support.TestTokens;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -26,7 +27,7 @@ import org.springframework.test.web.servlet.MvcResult;
 abstract class AbstractPolicyFlowIT extends AbstractPolicyIT {
 
   /** Today in the business calendar (D38), as the service sees it. */
-  protected static final LocalDate TODAY = LocalDate.now(java.time.ZoneId.of("Africa/Nairobi"));
+  protected static final LocalDate TODAY = TestBusinessCalendar.TODAY;
 
   protected static final LocalDate START = TODAY.plusDays(10);
   protected static final LocalDate PRINCIPAL_DOB = START.minusYears(37).plusDays(1);
