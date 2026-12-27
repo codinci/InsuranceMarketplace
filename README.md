@@ -1,195 +1,129 @@
-# Mini Insurance Platform
+# Insurance Marketplace
 
-Spring Boot microservices for a multi-insurer medical insurance marketplace. Customers browse plans, get a quote, buy a policy, pay premiums, file claims and receive payouts. The platform is split into an API gateway and five services (auth, policy, payment, claim, notification), with shared modules for event contracts, starter code and messaging. The working rules for coding agents, including the quality gates and the domain rules, are in [CLAUDE.md](CLAUDE.md).
+[![CI](https://github.com/codinci/InsuranceMarketplace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codinci/InsuranceMarketplace/actions/workflows/ci.yml)
 
-## Requirements
+A **Java 21 and Spring Boot backend** for browsing medical insurance plans, buying cover and settling claims across multiple insurers. Customers can request quotes, pay premiums and upload claim documents. Adjusters review claims against the terms in force when the customer bought the policy.
 
-- **Java 21** (`java.version` in [pom.xml](pom.xml)). Maven comes with the wrapper (`./mvnw`).
-- **Docker**: for the compose stack, for the Testcontainers tests, and for the Hadolint step in [scripts/verify.sh](scripts/verify.sh), which runs `hadolint/hadolint:v2.12.0` in a container.
-- **A POSIX shell**: the scripts are bash. Git Bash works on Windows.
-- **openssl and curl**: used by `scripts/make-env.sh` and the smoke scripts.
+[Run locally](#run-locally) · [Follow a claim](#from-approval-to-payout) · [Explore the API](docs/openapi/) · [Read the design decisions](docs/adr/README.md)
 
-## Setup
+**Demo scope.** The catalogue contains four plans from two fictional insurers. Amounts are in Kenyan shillings (KES). A mock provider handles payments, payouts and refunds. Notifications go to a database log. The project exposes REST APIs and Swagger UI.
 
-```bash
-bash scripts/setup-hooks.sh   # sets core.hooksPath to .githooks; the pre-commit hook runs spotless, compile and unit tests of the changed modules
-cp .env.example .env          # then replace every value in .env
-```
+## What happens when two claims compete for the same limit?
 
-For a throwaway `.env` with fresh random values, run `bash scripts/make-env.sh > .env`. Do not keep those values; see [docs/runbook.md](docs/runbook.md).
+A family has used KES 500 of a KES 3,000 annual benefit. Two adjusters simultaneously approve claims for KES 2,000 each. Only KES 2,500 remains.
 
-`.env` is git-ignored. `.env.example` is committed and lists every variable. The names and purposes are below; never commit real values.
+The claim service reserves the benefit in the same transaction as the approval. If another approval changes the balance first, the service retries against the updated balance. **The service approves KES 2,000 for one claim and KES 500 for the other.** The family stays within its limit.
 
-| Variable | Purpose |
-|---|---|
-| `POSTGRES_PASSWORD` | Password for the Postgres container. |
-| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Credentials for SeaweedFS, which stores claim documents through the S3 API. |
-| `GATEWAY_HOST_PORT` | Host port for the API gateway. Defaults to `8080`. |
-| `AUTH_JWT_PRIVATE_KEY_BASE64` | auth-service signing key, PKCS#8 DER in base64. The service will not start without it. See the runbook, "Auth-service (M1)". |
-| `AUTH_SEED_PLATFORM_ADMIN_EMAIL`, `AUTH_SEED_PLATFORM_ADMIN_PASSWORD` | The first platform admin, created on first start when the email does not exist yet. |
-| `REDIS_PASSWORD` | Password for the Redis instance behind the gateway's rate limits. |
-| `POLICY_FIELD_KEY_BASE64`, `POLICY_FIELD_KEY_ID` | Key that encrypts national IDs at rest (ADR-012). Losing it makes the stored IDs unreadable. |
-| `SERVICE_SECRET_POLICY_SERVICE`, `SERVICE_SECRET_CLAIM_SERVICE` | Shared secrets that policy-service and claim-service use to get SERVICE tokens from auth-service (ADR-014). |
+The [concurrent approval test](claim-service/src/test/java/com/example/insurance/claimservice/ConcurrentApprovalIT.java) exercises this scenario over eight rounds. The [locking test](claim-service/src/test/java/com/example/insurance/claimservice/UtilisationLockingIT.java) forces a conflicting update and verifies that the database rejects it.
 
-## Running the stack
+## Run locally
+
+Use Docker with Compose v2, Git, Bash, OpenSSL and curl. Docker builds the applications. For Maven commands on the host, install JDK 21 and use the included wrapper.
 
 ```bash
-docker compose --profile infra up -d          # Postgres, Kafka (KRaft), SeaweedFS, Redis, and the one-shot setup containers
-docker compose --profile full up -d --build   # adds the five services and the API gateway
-docker compose --profile infra --profile tools up -d   # optional: Kafka UI on 127.0.0.1:8090, alongside the infrastructure
+git clone https://github.com/codinci/InsuranceMarketplace.git
+cd InsuranceMarketplace
+test -f .env || bash scripts/make-env.sh > .env
+docker compose --profile full up -d --build --wait
 ```
 
-The gateway is the only service with a host port for the application. It listens on `http://localhost:${GATEWAY_HOST_PORT:-8080}`. Set `GATEWAY_HOST_PORT` in `.env` if another program uses 8080.
+The first build downloads images and Java dependencies. The [environment generator](scripts/make-env.sh) creates local credentials and keys. See [the configuration template](.env.example) for every variable. Keep `.env` private and retain it while reusing the database volumes. Replacing the field encryption key makes existing national IDs unreadable.
 
-The infrastructure containers also publish ports on `127.0.0.1`: Postgres on `15432`, Kafka on `9094`, and SeaweedFS on `8333`. See [docs/runbook.md](docs/runbook.md) for port conflicts, checks and troubleshooting.
-
-Swagger UI, aggregated through the gateway, is at `http://localhost:${GATEWAY_HOST_PORT:-8080}/swagger-ui.html`. It uses the gateway's host port, so it follows `GATEWAY_HOST_PORT` too.
-
-The catalogue is public: `GET /api/v1/insurers` and `GET /api/v1/plans/**` need no token (see `GatewaySecurityConfig`). Writes need a token.
-
-Two scripts need a running stack:
-
-- `scripts/smoke.sh` registers a customer, buys a policy, pays for it and waits for `ACTIVE`. It reads `AUTH_SEED_PLATFORM_ADMIN_EMAIL` and `AUTH_SEED_PLATFORM_ADMIN_PASSWORD` from `.env`.
-- `scripts/load-smoke.sh` runs parallel public reads and checks budgets, not throughput.
-
-## Build, test and quality
+### Try the public catalogue
 
 ```bash
-./mvnw -B verify                      # build and all checks for every module
-bash scripts/verify.sh                # the full gate, as CI runs it (see below)
-./mvnw -pl api-gateway -am verify     # one module and the modules it needs
-./mvnw spotless:apply                 # format Java
+curl -fsS http://localhost:8080/api/v1/insurers
+curl -fsS http://localhost:8080/api/v1/insurers/ACACIA/plans
 ```
 
-`scripts/verify.sh` runs, in order: a check of the CI setup and Hadolint on each Dockerfile, the Maven build (`clean verify`), the OWASP dependency scan (only when `NVD_API_KEY` is set; CI fails without it), the full compose stack with `smoke.sh`, and `load-smoke.sh`. It needs Docker and enough memory for the full stack.
+The first request lists **ACACIA** and **BAOBAB**. The second lists Acacia's **STANDARD** and **PREMIER** plans. Neither requires a token. Open [Swagger UI](http://localhost:8080/webjars/swagger-ui/index.html) to explore the authentication, policy, payment and claim APIs.
 
-The build enforces these gates, all in the root [pom.xml](pom.xml):
+If port 8080 is unavailable, set `GATEWAY_HOST_PORT=18081` in `.env`, repeat the Compose command and use port 18081 in the URLs above. PostgreSQL, Kafka and SeaweedFS also use local ports 15432, 9094 and 8333. See the [runbook](docs/runbook.md) for configuration and troubleshooting.
 
-- **Formatting and static analysis**: Spotless (google-java-format), Checkstyle (`config/checkstyle.xml`), SpotBugs and the Maven Enforcer.
-- **Coverage (JaCoCo)**: each module's line coverage must be at least **85%** (`coverage.line.minimum`, ADR-024; this raised the 70% floor of ADR-004). The `rules`, `rating`, `statemachine` and `adjudication` packages, wherever a module has them, must reach at least **90% line** and **85% branch** coverage.
-- **Dependency scan (OWASP dependency-check 13.0.0)**: runs under `-Powasp`. Fails at CVSS **7** or higher. Suppressions are in `config/owasp-suppressions.xml` (ADR-025).
+### Exercise the customer journey
 
-CI runs the same stages of `scripts/verify.sh` on separate runners, with the `NVD_API_KEY` repository secret for the scan (see `.github/workflows/ci.yml` and [ADR-029](docs/adr/ADR-029-parallel-ci.md)). The check `Full gate (scripts/verify.sh)` passes only when every stage did.
+Run the [end-to-end test](scripts/smoke.sh) on a disposable local stack. It uses GNU `date`, available on Linux and in Git Bash on Windows. The script creates test records and temporarily stops or restarts services to exercise failure recovery.
 
-## Services and architecture
-
-| Module | Role | Published port | Produces | Consumes |
-|---|---|---|---|---|
-| `api-gateway` | Spring Cloud Gateway: routes, JWT checks, rate limits, CORS, aggregated Swagger. `/internal/**` is never routed. | `127.0.0.1:${GATEWAY_HOST_PORT:-8080}` | none | none |
-| `auth-service` | Registration, login, refresh tokens, JWKS, staff accounts, service tokens. | not published | `user.events` (`UserRegistered`) | none |
-| `policy-service` | Catalogue (insurers, plans, import), quotes, policies, expiry, unpaid-policy and premium reconciliation jobs. | not published | `policy.events` (`PolicyActivated`, `PolicyCancelled`, `PolicyExpired`) | `payment.events` (`PremiumPaid`, `PremiumFailed`), `claim.events` (`ClaimSubmitted`) |
-| `payment-service` | Mock checkout, premiums, payouts and refunds, through a mock provider. | not published | `payment.events` (`PremiumPaid`, `PremiumFailed`, `PayoutSucceeded`, `PayoutFailed`, `RefundSucceeded`, `RefundFailed`) | `policy.events` (`PolicyCancelled`), `claim.events` (`ClaimApproved`) |
-| `claim-service` | Claim drafts, documents, automatic checks, adjudication, the payout outcome. | not published | `claim.events` (`ClaimSubmitted`, `ClaimInfoRequested`, `ClaimApproved`, `ClaimRejected`) | `policy.events` (`PolicyActivated`, `PolicyCancelled`), `payment.events` (`PayoutSucceeded`, `PayoutFailed`) |
-| `notification-service` | Writes a notification log row for each event it can address. No public API. | not published | none | all four topics |
-| `common-events` | Event envelope and payload records (ADR-005). No runtime code. | n/a | n/a | n/a |
-| `common-starter` | Shared error format, correlation IDs, logging, role constants. No domain code. | n/a | n/a | n/a |
-| `common-messaging` | Transactional outbox, inbox, relay and dead-letter replay (ADR-013, ADR-019). Each service keeps its own tables. | n/a | n/a | n/a |
-| `infra-tests` | Test-only Testcontainers smoke tests for Postgres, Kafka and SeaweedFS. No production code. | n/a | n/a | n/a |
-
-Topics are keyed by aggregate id. Each topic has a `.DLT` dead-letter topic. Payload schemas are in [docs/events.md](docs/events.md).
-
-The repository layout, top two levels:
-
-```
-api-gateway/           gateway service (Dockerfile)
-auth-service/          identity and tokens (Dockerfile)
-policy-service/        catalogue, quotes, policies (Dockerfile)
-payment-service/       premiums, payouts, refunds (Dockerfile)
-claim-service/         claims and adjudication (Dockerfile)
-notification-service/  notification log (Dockerfile)
-common-events/         event contracts
-common-starter/        cross-cutting starter code
-common-messaging/      outbox, inbox, relay, dead letters
-infra-tests/           Testcontainers infrastructure tests
-docs/                  adr/, learning/, openapi/, runbook.md, events.md, catalogue-schema.md, error-codes.md
-scripts/               setup-hooks.sh, make-env.sh, verify.sh, check-ci.sh, smoke.sh, load-smoke.sh, hooks/
-config/                checkstyle.xml, owasp-suppressions.xml, postgres/ (init SQL)
-.githooks/             pre-commit hook, enabled by scripts/setup-hooks.sh
-.github/workflows/     ci.yml
-docker-compose.yml     profiles: infra, full, tools
+```bash
+bash scripts/smoke.sh
 ```
 
-## Key design decisions
+The test registers a customer, buys and activates a policy, uploads a claim document and exercises staff review, payouts, refunds and notifications. For the successful claim path, it publishes a separate policy activation with earlier cover dates so the waiting period has elapsed. A successful run ends with `smoke.sh: all steps passed`.
 
-The ADRs are in [docs/adr](docs/adr). Each is listed here with its title.
+To stop the stack and keep its data for the next run, use the following command.
 
-| ADR | Decision |
-|---|---|
-| [001](docs/adr/ADR-001-catalogue-inside-policy-service.md) | The catalogue lives inside policy-service. |
-| [002](docs/adr/ADR-002-document-first-catalogue.md) | A plan is a validated, versioned JSON document. |
-| [003](docs/adr/ADR-003-rating-strategies.md) | Pricing through rating strategies. |
-| [004](docs/adr/ADR-004-quality-gates.md) | Quality gates are part of the build. |
-| [005](docs/adr/ADR-005-event-envelope.md) | Shared event envelope and JSON wire format. |
-| [006](docs/adr/ADR-006-jwt-claims-and-token-lifetimes.md) | JWT claims and token lifetimes. |
-| [007](docs/adr/ADR-007-signing-keys-and-refresh-tokens.md) | Signing keys, refresh tokens and login protection. |
-| [008](docs/adr/ADR-008-unused-number.md) | Number 008 was never used; the sequence has a gap here. |
-| [009](docs/adr/ADR-009-gateway-rate-limit-and-client-ip.md) | Gateway rate limit, client address and outage behaviour. |
-| [010](docs/adr/ADR-010-plan-lifecycle.md) | Plan lifecycle, immutability and staff scoping. |
-| [011](docs/adr/ADR-011-policy-terms-snapshot.md) | The policy terms snapshot. |
-| [012](docs/adr/ADR-012-field-encryption.md) | Encrypting personal data at rest. |
-| [013](docs/adr/ADR-013-outbox-inbox-and-topic-keys.md) | Transactional outbox, inbox and topic keys. |
-| [014](docs/adr/ADR-014-service-tokens.md) | Service tokens for internal calls. |
-| [015](docs/adr/ADR-015-claim-policy-read-model.md) | Policy read model in claim-service. |
-| [016](docs/adr/ADR-016-claim-status-machine-and-documents.md) | Claim status machine, automatic rejection and document storage. |
-| [017](docs/adr/ADR-017-adjudication-and-staff-access.md) | Adjudication, limit reservation and staff access. |
-| [018](docs/adr/ADR-018-payout-saga.md) | The claim payout saga (choreographed with events). |
-| [019](docs/adr/ADR-019-dead-letter-replay.md) | Replaying dead letters. |
-| [020](docs/adr/ADR-020-notification-service-and-event-recipients.md) | notification-service, and who an event is for. |
-| [021](docs/adr/ADR-021-cancellation-and-refunds.md) | Customer cancellation, the refund rule and refunds. |
-| [022](docs/adr/ADR-022-policy-expiry-and-shedlock.md) | Policy expiry and ShedLock for scheduled jobs. |
-| [023](docs/adr/ADR-023-security-hardening.md) | Security hardening: error codes, route checks, log safety and public API docs. |
-| [024](docs/adr/ADR-024-coverage-floor-and-package-gates.md) | Coverage floor 85% and per-package gates. Amends ADR-004. |
-| [025](docs/adr/ADR-025-dependency-vulnerability-scan.md) | Dependency vulnerability scan (OWASP) in CI. |
-| [026](docs/adr/ADR-026-dompurify-scan-exception.md) | Temporary scan exception for DOMPurify in Swagger UI. |
-| [027](docs/adr/ADR-027-premium-reconciliation.md) | Premium reconciliation between policy-service and payment-service. |
-| [028](docs/adr/ADR-028-claim-evidence-before-refund.md) | claim-service confirms the claim count before a refund. Amends ADR-021. |
+```bash
+docker compose --profile full down
+```
 
-Outbox and inbox are in [`common-messaging`](common-messaging/src/main/java/com/example/insurance/messaging). Service tokens are in auth-service's `ServiceTokenService`. ShedLock guards policy-service's scheduled jobs (`SchedulingConfig`). The payout saga is choreographed between payment-service and claim-service, with no synchronous call between them.
+## From approval to payout
 
-## Status
+The gateway handles public HTTP traffic. Five Spring Boot services own separate PostgreSQL databases. Kafka carries business events between services. The diagram follows an approved claim through a successful payout.
 
-| Milestone | Scope | Status | ADR |
-|---|---|---|---|
-| M0a | Build, quality gates, CI | Done (CI run 44454301711 on main). Self-check answers not recorded in the learning note. | ADR-004 |
-| M0b | Local infrastructure, event envelope, correlation IDs | Done. Self-check answers not recorded in the learning note. | ADR-005 |
-| M1 | auth-service | Done | ADR-006, ADR-007 |
-| M2 | API gateway | Done | ADR-009 |
-| M3a | Catalogue model and rating engine | Done | ADR-002, ADR-003 |
-| M3b | Catalogue API and seeds | Done | ADR-010 |
-| M4a | Profiles, quotes, buying a policy | Done | ADR-011, ADR-012 |
-| M4b | Mock checkout, outbox and inbox, service tokens, policy activation | Done | ADR-013, ADR-014 |
-| M5a | Claim-service policy read model, `common-messaging` | Done | ADR-015 |
-| M5b | Claims: drafts, documents, automatic checks, submission | Done | ADR-016 |
-| M6 | Adjudication: review queue, limits, co-pay, decision events | Done | ADR-017 |
-| M7 | Payout saga through the mock provider | Done | ADR-018 |
-| M8a | notification-service, dead-letter replay | Done | ADR-019, ADR-020 |
-| M8b | Cancellation, refunds, policy expiry, ShedLock | Done | ADR-021, ADR-022 |
-| M9a | Security hardening | Done | ADR-023 |
-| M9b | Quality gates: coverage floor, package gates, dependency scan, load smoke | Done (PR #9) | ADR-024, ADR-025 |
+```mermaid
+sequenceDiagram
+    actor A as Adjuster
+    participant G as API gateway
+    participant C as Claim service
+    participant K as Kafka
+    participant P as Payment service
+    participant N as Notification service
+    A->>G: Approve claim
+    G->>C: Forward request with JWT
+    C->>C: Check insurer and authority, reserve benefit, record approval
+    C-->>K: ClaimApproved
+    K-->>P: ClaimApproved
+    P->>P: Record payout and mock provider result
+    P-->>K: PayoutSucceeded
+    K-->>C: PayoutSucceeded
+    C->>C: Mark claim PAID
+    K-->>N: PayoutSucceeded
+    N->>N: Log notification
+```
 
-Every milestone has at least one ADR. The status reflects what is merged to `main`.
+Each producer records outgoing events alongside its business changes in a transactional outbox. A relay publishes them to Kafka. Consumers use an inbox to recognise repeated deliveries. If a payout fails, the claim keeps its benefit reservation and an administrator can retry the same payout. Each attempt has its own ledger entry.
 
-## Reviewer guide
+[Event contracts](docs/events.md) · [Outbox and inbox](docs/adr/ADR-013-outbox-inbox-and-topic-keys.md) · [Payout design](docs/adr/ADR-018-payout-saga.md) · [Payout tests](payment-service/src/test/java/com/example/insurance/paymentservice/PayoutFlowIT.java)
 
-Start with these files. Each one holds logic that the tests check in detail.
+### Service map
 
-1. **Claim lifecycle.** [`ClaimStateMachine`](claim-service/src/main/java/com/example/insurance/claimservice/statemachine/ClaimStateMachine.java) is the only place a claim status changes, and every change writes `ClaimStatusHistory`. Then read `service/ClaimService`, `service/ReviewService`, `service/ApprovalService`, and the `rules` and `adjudication` packages. Check the approval threshold and that staff queries are scoped by `insurerId` (`StaffClaimController`).
-2. **Payout saga.** payment-service's [`PayoutService`](payment-service/src/main/java/com/example/insurance/paymentservice/service/PayoutService.java) and [`ClaimEventListener`](payment-service/src/main/java/com/example/insurance/paymentservice/messaging/ClaimEventListener.java), and claim-service's [`PayoutOutcomeService`](claim-service/src/main/java/com/example/insurance/claimservice/service/PayoutOutcomeService.java) and [`PaymentEventListener`](claim-service/src/main/java/com/example/insurance/claimservice/messaging/PaymentEventListener.java). Check that a claim has one payout row (ADR-018) and that a retry adds a ledger row, not a second payout.
-3. **Auth and JWT.** auth-service's [`TokenService`](auth-service/src/main/java/com/example/insurance/auth/service/TokenService.java), [`ServiceTokenService`](auth-service/src/main/java/com/example/insurance/auth/service/ServiceTokenService.java) and [`RefreshTokenService`](auth-service/src/main/java/com/example/insurance/auth/service/RefreshTokenService.java). At the edge, [`GatewaySecurityConfig`](api-gateway/src/main/java/com/example/insurance/gateway/config/GatewaySecurityConfig.java) lists the public paths and requires authentication for everything else. [`InternalPathBlockFilter`](api-gateway/src/main/java/com/example/insurance/gateway/filter/InternalPathBlockFilter.java) hides `/internal/**`.
-4. **Event flow between policy and payment.** policy-service's [`PaymentEventListener`](policy-service/src/main/java/com/example/insurance/policyservice/policy/messaging/PaymentEventListener.java) and payment-service's [`PolicyEventListener`](payment-service/src/main/java/com/example/insurance/paymentservice/messaging/PolicyEventListener.java). The shared pieces are [`OutboxRelay`](common-messaging/src/main/java/com/example/insurance/messaging/OutboxRelay.java) and `Inbox`.
+| Component | Responsibility |
+| --- | --- |
+| [API gateway](api-gateway/) | Spring Cloud Gateway routes, JWT checks, Redis rate limits and aggregated API docs. Blocks `/internal/**`. |
+| [Auth](auth-service/) | Registration, staff accounts, access tokens, refresh token rotation and service identity. |
+| [Policy](policy-service/) | Plan imports, pricing, quotes, purchases, cancellation, expiry and premium reconciliation. |
+| [Claim](claim-service/) | Eligibility checks, documents in SeaweedFS through the S3 API, staff decisions and benefit balances. |
+| [Payment](payment-service/) | Premium collection, payouts, refunds, idempotency and the transaction ledger. |
+| [Notification](notification-service/) | Event-driven notification records for the intended recipients. |
 
-What to check first in a review:
+## Engineering decisions worth exploring
 
-- Money is `BigDecimal`, `NUMERIC(19,2)`, KES, HALF_UP. Amounts are computed on the server and never taken from the client.
-- Every customer resource check returns 404 to a non-owner, and each has a test.
-- Every staff query is scoped by the token's `insurerId`, and each staff endpoint has a cross-insurer test.
-- A new event goes through the outbox, and its consumer records the `eventId` in the inbox.
-- A new endpoint has an `@Operation`, its `@ApiResponse`s and a security requirement, and a line in that service's `src/test/resources/security/routes.txt`, which its `RouteAccessIT` checks against the real route table.
+| Question | Design and evidence |
+| --- | --- |
+| How can insurers offer different pricing models? | [Acacia Standard](policy-service/src/main/resources/catalogue-seed/acacia/standard.v1.json) prices members by age band. [Baobab Family](policy-service/src/main/resources/catalogue-seed/baobab/family.v1.json) uses family-size tiers. Both use the same [validated JSON format](docs/catalogue-schema.md). |
+| What if an insurer changes a plan after purchase? | Each policy stores a [snapshot of the purchased terms](docs/adr/ADR-011-policy-terms-snapshot.md). Claim checks use that version of the benefits, limits and waiting periods. |
+| What if a premium succeeds but the activation event never arrives? | A [reconciliation job](docs/adr/ADR-027-premium-reconciliation.md) compares payment and policy records through an internal API. It can activate a pending policy or refund a payment for cover that never took effect. [Recovery tests](policy-service/src/test/java/com/example/insurance/policyservice/policy/PremiumReconciliationIT.java) |
+| Can a delayed claim event cause an incorrect refund? | When eligibility depends on having no claims, the policy service [confirms the count with the claim service](docs/adr/ADR-028-claim-evidence-before-refund.md). If it cannot confirm eligibility, cancellation returns HTTP 503 and the policy stays active. [Cancellation tests](policy-service/src/test/java/com/example/insurance/policyservice/policy/CancellationClaimEvidenceIT.java) |
 
-## Documentation
+## Testing and continuous integration
 
-- [docs/runbook.md](docs/runbook.md): ports, checks, keys, troubleshooting, and the per-milestone operating notes.
-- [docs/events.md](docs/events.md): the envelope, topics, and every event payload.
-- [docs/catalogue-schema.md](docs/catalogue-schema.md): the plan document schema, its validation rules and the import API.
-- [docs/error-codes.md](docs/error-codes.md): every stable error `code`.
-- `docs/openapi/`: the generated OpenAPI snapshots for auth, policy, payment and claim services.
+```bash
+bash scripts/setup-hooks.sh            # Optional pre-commit checks
+./mvnw -pl claim-service -am verify    # Claim service and its dependencies
+./mvnw clean verify                    # All modules, including Testcontainers tests
+bash scripts/verify.sh                 # Full local checks, Compose smoke and load tests
+```
+
+The [Maven build](pom.xml) runs Spotless, Checkstyle, SpotBugs, ArchUnit, unit and integration tests, and OpenAPI snapshot checks. JaCoCo enforces **85% line coverage per module** and **90% line / 85% branch coverage** for `rating`, `rules`, `adjudication` and `statemachine` packages.
+
+[GitHub Actions](.github/workflows/ci.yml) splits Maven verification across three runners and runs Dockerfile linting, OWASP dependency scanning and full-stack tests in parallel. The local script skips OWASP without `NVD_API_KEY`. CI fails if the key is missing. The [load test](scripts/load-smoke.sh) checks latency and response codes under a burst of catalogue requests. It allows rate-limited responses, so it does not establish production capacity.
+
+**CI performance.** The previous six-run median was 14m 56s. Two successful parallel runs took [4m 45s](https://github.com/codinci/InsuranceMarketplace/actions/runs/52053130262) and [4m 39s](https://github.com/codinci/InsuranceMarketplace/actions/runs/52054400786), each with 818 tests and zero skips. That reduced median elapsed time by **68.5%** in this sample. Parallel jobs use multiple runners at once. [Measurement and trade-offs](docs/adr/ADR-029-parallel-ci.md)
+
+## Documentation and limitations
+
+- [API contracts](docs/openapi/) and [error codes](docs/error-codes.md) for client developers.
+- [Operations runbook](docs/runbook.md) for service configuration, recovery and dead-letter replay.
+- [Data protection](docs/data-protection.md) and [open engineering work](docs/parking-lot.md) for deployment considerations.
+
+Use fictional data for local demonstrations. Before a public deployment, the project still needs a real payment integration, delivery channels for notifications, separate database credentials per service and access controls for the API documentation.
