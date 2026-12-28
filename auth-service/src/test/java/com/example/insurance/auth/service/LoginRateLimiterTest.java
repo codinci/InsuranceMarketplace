@@ -15,7 +15,8 @@ class LoginRateLimiterTest {
               TestSupport.properties().token(),
               TestSupport.properties().jwt(),
               new AuthProperties.Login(5, Duration.ofMinutes(15), 3, 2),
-              TestSupport.properties().seed()));
+              TestSupport.properties().seed(),
+              TestSupport.properties().session()));
 
   @Test
   void aClientIpGetsItsBudgetThenIsThrottled() {

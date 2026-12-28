@@ -209,6 +209,26 @@ Ask for a link, then open the mailbox at http://localhost:18025 (`MAILPIT_HOST_P
 
 **After a reset** every earlier login ends when its access token expires, at most 15 minutes later.
 
+## Browser sessions (ADR-032)
+
+A frontend on the gateway's origin logs in at `POST /api/v1/auth/session`. The refresh token is only in the `refresh_session` cookie, and the page gets a new access token from `POST /api/v1/auth/session/refresh` when it loads. API clients keep using `/login`, `/refresh` and `/logout`.
+
+**Try it.** curl needs the header that a browser app sends:
+
+```bash
+curl -s -c jar.txt -X POST "$GATEWAY/api/v1/auth/session" -H 'X-Session-Request: 1' -H 'Content-Type: application/json' -d '{"email":"...","password":"..."}'
+curl -s -b jar.txt -c jar.txt -X POST "$GATEWAY/api/v1/auth/session/refresh" -H 'X-Session-Request: 1'
+curl -s -b jar.txt -X DELETE "$GATEWAY/api/v1/auth/session" -H 'X-Session-Request: 1'; rm jar.txt
+```
+
+The cookie is `Secure`. Use `http://localhost`, not `127.0.0.1`, when the client insists on that.
+
+**A reload signs the customer out, locally.** The browser did not keep the cookie. Open the app at `http://localhost`, not at an address of the network. If the browser refuses `Secure` cookies on localhost, as Safari may, set `AUTH_SESSION_COOKIE_SECURE=false` in `.env` and recreate auth-service. Never do that on a deployed system.
+
+**403 `CSRF_REJECTED`.** The call came without `X-Session-Request` or from another origin. The frontend must be served from the same origin as `/api`, or proxy it. Listing the origin in `GATEWAY_CORS_ALLOWED_ORIGINS` does not help, by design.
+
+**Upgrading.** Deploy auth-service and the gateway before a frontend that uses these endpoints. Migration V4 adds one empty column, and existing logins continue.
+
 ## Payouts (M7)
 
 **The flow.** Approving a claim leaves it PAYOUT_PENDING. payment-service pays it through the mock provider and claim-service moves it to PAID, normally within one or two seconds. If the claim stays PAYOUT_PENDING, check that payment-service is running and look in `claim.events.DLT` and `payment.events.DLT`.

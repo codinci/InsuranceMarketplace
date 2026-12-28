@@ -6,6 +6,9 @@ POST /api/v1/auth/register PUBLIC
 POST /api/v1/auth/login PUBLIC
 POST /api/v1/auth/refresh PUBLIC
 POST /api/v1/auth/logout PUBLIC
+POST /api/v1/auth/session PUBLIC
+POST /api/v1/auth/session/refresh PUBLIC
+DELETE /api/v1/auth/session PUBLIC
 POST /api/v1/auth/password-reset/request PUBLIC
 POST /api/v1/auth/password-reset/confirm PUBLIC
 GET /api/v1/auth/me CUSTOMER,ADJUSTER,ADMIN

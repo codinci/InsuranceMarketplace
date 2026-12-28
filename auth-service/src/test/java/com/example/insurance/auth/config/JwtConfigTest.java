@@ -76,7 +76,8 @@ class JwtConfigTest {
         new AuthProperties.Token(Duration.ofMinutes(15), Duration.ofDays(7)),
         jwt,
         new AuthProperties.Login(5, Duration.ofMinutes(15), 20, 10),
-        new AuthProperties.PlatformAdminSeed(null, null));
+        new AuthProperties.PlatformAdminSeed(null, null),
+        new AuthProperties.Session(true, Duration.ofSeconds(30)));
   }
 
   private static KeyPair generate() throws Exception {

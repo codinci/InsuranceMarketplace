@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +49,7 @@ public class RefreshTokenService {
   /** Starts a new family for a fresh login. Returns the raw token, which is shown once. */
   @Transactional
   public String issueFirst(UUID userId, int passwordVersion) {
-    return issue(userId, UUID.randomUUID(), passwordVersion);
+    return issue(userId, UUID.randomUUID(), passwordVersion).raw();
   }
 
   /**
@@ -64,17 +65,57 @@ public class RefreshTokenService {
             .orElseThrow(() ->
                 new ApiException(ErrorCode.INVALID_REFRESH_TOKEN, "Refresh token is not valid."));
     if (stored.isRevoked()) {
-      revokeFamily(stored.getFamilyId(), now);
-      throw new ApiException(
-          ErrorCode.REFRESH_TOKEN_REUSED, "Refresh token was already used. Sign in again.");
+      throw reused(stored, now);
     }
     if (stored.isExpiredAt(now)) {
       throw new ApiException(ErrorCode.INVALID_REFRESH_TOKEN, "Refresh token has expired.");
     }
     stored.revoke(now);
-    String replacement =
+    Issued replacement =
         issue(stored.getUserId(), stored.getFamilyId(), stored.getPasswordVersion());
-    return new Rotation(stored.getUserId(), stored.getPasswordVersion(), replacement);
+    return new Rotation(stored.getUserId(), stored.getPasswordVersion(), replacement.raw());
+  }
+
+  /**
+   * Rotation for a browser session (ADR-032). A page that is reloaded while it refreshes never
+   * stores the new cookie, so it presents the old token again. That is accepted for a short time
+   * while the replacement is unused. The replacement is then revoked, so at most one token of the
+   * family works, and any other reuse still revokes the family.
+   */
+  @Transactional(noRollbackFor = ApiException.class)
+  public Rotation rotateSession(String rawToken) {
+    String presented = hash(rawToken);
+    repository.lockFamilyOf(presented);
+    Instant now = clock.instant();
+    RefreshToken stored =
+        repository
+            .findByTokenHash(presented)
+            .orElseThrow(() ->
+                new ApiException(ErrorCode.INVALID_REFRESH_TOKEN, "Refresh token is not valid."));
+    if (stored.isRevoked()) {
+      unusedReplacementOf(stored, now).orElseThrow(() -> reused(stored, now)).revoke(now);
+    }
+    if (stored.isExpiredAt(now)) {
+      throw new ApiException(ErrorCode.INVALID_REFRESH_TOKEN, "Refresh token has expired.");
+    }
+    Issued replacement =
+        issue(stored.getUserId(), stored.getFamilyId(), stored.getPasswordVersion());
+    stored.replaceWith(replacement.stored(), now);
+    return new Rotation(stored.getUserId(), stored.getPasswordVersion(), replacement.raw());
+  }
+
+  private Optional<RefreshToken> unusedReplacementOf(RefreshToken stored, Instant now) {
+    return stored.wasReplacedSince(now.minus(properties.session().retryWindow()))
+        ? repository
+            .findById(stored.getReplacedBy())
+            .filter(replacement -> !replacement.isRevoked())
+        : Optional.empty();
+  }
+
+  private ApiException reused(RefreshToken stored, Instant now) {
+    revokeFamily(stored.getFamilyId(), now);
+    return new ApiException(
+        ErrorCode.REFRESH_TOKEN_REUSED, "Refresh token was already used. Sign in again.");
   }
 
   /**
@@ -82,8 +123,10 @@ public class RefreshTokenService {
    */
   @Transactional
   public void revokeFamilyOf(String rawToken) {
+    String presented = hash(rawToken);
+    repository.lockFamilyOf(presented);
     repository
-        .findByTokenHash(hash(rawToken))
+        .findByTokenHash(presented)
         .ifPresent(stored -> revokeFamily(stored.getFamilyId(), clock.instant()));
   }
 
@@ -91,18 +134,22 @@ public class RefreshTokenService {
     repository.findByFamilyId(familyId).forEach(token -> token.revoke(now));
   }
 
-  private String issue(UUID userId, UUID familyId, int passwordVersion) {
+  /** A stored token and its raw value, which exists only in memory. */
+  private record Issued(RefreshToken stored, String raw) {}
+
+  private Issued issue(UUID userId, UUID familyId, int passwordVersion) {
     String raw = newRawToken();
     Instant now = clock.instant();
-    repository.save(
+    RefreshToken token =
         RefreshToken.issue(
             userId,
             familyId,
             passwordVersion,
             hash(raw),
             now.plus(properties.token().refreshTtl()),
-            now));
-    return raw;
+            now);
+    repository.save(token);
+    return new Issued(token, raw);
   }
 
   /** 32 random bytes in base64url: safe in a URL and impossible to guess. */

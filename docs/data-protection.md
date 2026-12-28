@@ -11,6 +11,7 @@
 | National ID | policy-service `policy_holders` | Encrypted at column level, AES-256-GCM with a random IV per value (ADR-012). Key from `POLICY_FIELD_KEY_BASE64`. | Never in a response. Responses show only the last three characters, for example `***567`. |
 | Claim details and documents | claim-service and SeaweedFS | Claim text and amounts in the database. Documents in a private bucket under random object keys. | The claim's customer, and staff of the claim's insurer. |
 | Payments | payment-service | Amounts, references and the ledger | The customer who paid, and admins of the insurer. |
+| Login (refresh token) | auth-service `refresh_tokens`; a browser holds it in the `refresh_session` cookie | SHA-256 hash of the token, valid for 7 days. The cookie is `HttpOnly`, `Secure` and `SameSite=Strict`, and goes to the session endpoints only (ADR-032). Never logged. | API clients get it in the login response. Browser scripts cannot read it. |
 | Password reset link | auth-service `password_reset_tokens` | SHA-256 hash of the token, valid for 30 minutes, one per user. The raw token is only in the message, which goes to a local sandbox (ADR-030). Never logged. | The account holder, from their mailbox. |
 | Notifications | notification-service | The recipient's user id and the message text. No name, email or national ID (`NotificationLog`). | The customer named in the notification, at `GET /api/v1/notifications`. |
 
@@ -20,7 +21,7 @@
 - **Encryption in transit:** the platform's own services talk over the compose network, unencrypted. TLS termination is a deployment concern.
 - **Access:** every customer resource is checked against the token's subject (non-owners get 404). Every staff query is scoped to the token's insurer (ADR-017). Routes are listed with their roles in each service's `security/routes.txt`, and protected routes refuse anonymous callers (ADR-023).
 - **Documents:** allowlisted types (PDF, JPEG, PNG), magic-byte check, 10 MB cap, random object keys, a private bucket, and download links that expire after five minutes.
-- **Logs:** no password, email, national ID, phone or request body is logged. This is tested for registration, login and a profile save (`LogSafetyIT` in auth-service and policy-service) and for a password reset (`PasswordResetIT`). Exception messages must not contain personal data, because unexpected errors are logged with their stack trace. A document download writes one line with the claim id, document id, actor id and role; the download link is never logged.
+- **Logs:** no password, email, national ID, phone or request body is logged. This is tested for registration, login and a profile save (`LogSafetyIT` in auth-service and policy-service), for a browser session's tokens (the same test) and for a password reset (`PasswordResetIT`). Exception messages must not contain personal data, because unexpected errors are logged with their stack trace. A document download writes one line with the claim id, document id, actor id and role; the download link is never logged.
 - **Responses:** error responses carry a code and a generic message, never a stack trace or an internal message (ADR-023).
 
 ## Retention and deletion (open)

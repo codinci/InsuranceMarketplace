@@ -36,6 +36,10 @@ public class RefreshToken {
   @Column(name = "revoked_at")
   private Instant revokedAt;
 
+  /** The token that replaced this one in a browser session. Null for API clients (ADR-032). */
+  @Column(name = "replaced_by")
+  private UUID replacedBy;
+
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 
@@ -67,12 +71,27 @@ public class RefreshToken {
     }
   }
 
+  /** Revokes this token and remembers its successor, in case the browser never receives it. */
+  public void replaceWith(RefreshToken successor, Instant now) {
+    revoke(now);
+    replacedBy = successor.id;
+  }
+
+  /** Whether a browser session rotated this token at {@code earliest} or later. */
+  public boolean wasReplacedSince(Instant earliest) {
+    return replacedBy != null && revokedAt != null && !revokedAt.isBefore(earliest);
+  }
+
   public boolean isRevoked() {
     return revokedAt != null;
   }
 
   public boolean isExpiredAt(Instant now) {
     return !expiresAt.isAfter(now);
+  }
+
+  public UUID getReplacedBy() {
+    return replacedBy;
   }
 
   public UUID getUserId() {

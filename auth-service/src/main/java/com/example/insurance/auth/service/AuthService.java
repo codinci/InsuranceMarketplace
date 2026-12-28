@@ -132,7 +132,16 @@ public class AuthService {
 
   @Transactional(noRollbackFor = ApiException.class)
   public TokenResponse refresh(RefreshRequest request) {
-    RefreshTokenService.Rotation rotation = refreshTokens.rotate(request.refreshToken());
+    return tokenResponse(refreshTokens.rotate(request.refreshToken()));
+  }
+
+  /** The same for a browser session, whose token comes from its cookie (ADR-032). */
+  @Transactional(noRollbackFor = ApiException.class)
+  public TokenResponse refreshSession(String refreshToken) {
+    return tokenResponse(refreshTokens.rotateSession(refreshToken));
+  }
+
+  private TokenResponse tokenResponse(RefreshTokenService.Rotation rotation) {
     UserAccount user =
         users
             .findById(rotation.userId())
@@ -145,8 +154,8 @@ public class AuthService {
 
   /** Idempotent: an unknown or already revoked token still returns success. */
   @Transactional
-  public void logout(RefreshRequest request) {
-    refreshTokens.revokeFamilyOf(request.refreshToken());
+  public void logout(String refreshToken) {
+    refreshTokens.revokeFamilyOf(refreshToken);
   }
 
   @Transactional(readOnly = true)

@@ -102,6 +102,24 @@ step "reusing the old refresh token revokes the login"
 call 401 "$BASE/api/v1/auth/refresh" -H "$JSON" -d "{\"refreshToken\":\"$REFRESH\"}" > /dev/null && echo "reuse rejected" || fail "reuse rejected"
 call 401 "$BASE/api/v1/auth/refresh" -H "$JSON" -d "{\"refreshToken\":\"$NEW_REFRESH\"}" > /dev/null && echo "replacement also rejected" || fail "replacement also rejected"
 
+step "a browser session keeps the refresh token in a cookie (ADR-032)"
+SESSION="$BASE/api/v1/auth/session"
+# The raw response: headers for the cookie, body for the tokens. The cookie is sent by hand, because it is Secure.
+STARTED=$(curl -s -i -X POST "$SESSION" -H 'X-Session-Request: 1' -H "$JSON" \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"a-long-enough-password\"}")
+COOKIE=$(printf '%s' "$STARTED" | grep -i '^Set-Cookie: refresh_session=' | grep -i 'HttpOnly' | grep -i 'SameSite=Strict' \
+  | sed 's/^[^:]*: *//; s/;.*//')
+[ -n "$COOKIE" ] && [ -n "$(field "$STARTED" accessToken)" ] || fail "session cookie and access token"
+[ -z "$(field "$STARTED" refreshToken)" ] || fail "no refresh token in the body"
+echo "cookie set, refresh token not in the body"
+call 403 "$SESSION/refresh" -X POST -H "Cookie: $COOKIE" | grep '"CSRF_REJECTED"' >/dev/null \
+  && echo "refused without the header" || fail "refused without the header"
+call 200 "$SESSION/refresh" -X POST -H "Cookie: $COOKIE" -H 'X-Session-Request: 1' | grep '"accessToken"' >/dev/null \
+  && echo "session continued" || fail "session continued"
+call 204 "$SESSION" -X DELETE -H "Cookie: $COOKIE" -H 'X-Session-Request: 1' > /dev/null && echo "logged out" || fail "logged out"
+call 401 "$SESSION/refresh" -X POST -H "Cookie: $COOKIE" -H 'X-Session-Request: 1' > /dev/null \
+  && echo "the session is over" || fail "the session is over"
+
 step "staff creation is refused to a customer and to anonymous callers"
 call 403 "$BASE/api/v1/admin/users" -H "$JSON" -H "Authorization: Bearer $ACCESS" \
   -d '{"email":"nope@example.com","password":"a-long-enough-password","firstName":"A","lastName":"B","role":"ADJUSTER","insurerId":"6f1d2c3e-1111-4a2b-9c3d-000000000001"}' > /dev/null && echo "customer refused" || fail "customer refused"
