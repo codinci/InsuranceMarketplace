@@ -12,7 +12,7 @@
 
   <artifactId>notification-service</artifactId>
   <name>notification-service</name>
-  <description>Reads every service's events and writes a notification log (stub channel). Customers read their own (PLAN 3, M8a, ADR-031).</description>
+  <description>Turns every service's events into the customer inbox, and can email a short notice to a local sandbox (PLAN 3, M8a, ADR-031, ADR-033).</description>
 
   <dependencies>
     <dependency>
@@ -70,6 +70,11 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-kafka</artifactId>
+    </dependency>
+    <!-- Emails to a local mail sandbox (ADR-033). Version managed by Spring Boot. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-mail</artifactId>
     </dependency>
     <dependency>
       <groupId>org.postgresql</groupId>

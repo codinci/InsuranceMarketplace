@@ -600,6 +600,23 @@ INBOX=$(call 200 "$BASE/api/v1/notifications?size=100" -H "Authorization: Bearer
 call 401 "$BASE/api/v1/notifications" > /dev/null && echo "anonymous refused" || fail "anonymous refused"
 call 403 "$BASE/api/v1/notifications" -H "Authorization: Bearer $ADMIN_TOKEN" > /dev/null && echo "staff refused" || fail "staff refused"
 
+step "email: the welcome message is emailed only if the mail sandbox was chosen (ADR-033)"
+# How many of the buyer's emails match a condition.
+emails() {
+  MSYS_NO_PATHCONV=1 docker compose --profile full exec -T postgres psql -U insurance -d notification_db -tA \
+    -c "SELECT count(*) FROM email_deliveries d JOIN notification_log n ON n.id = d.notification_id WHERE d.recipient_user_id = '$BUYER_ID' AND $1" | tr -d '[:space:]'
+}
+if [ "${NOTIFICATION_EMAIL_DELIVERY:-disabled}" = "sandbox" ]; then
+  for _ in $(seq 1 30); do
+    WELCOMED=$(emails "n.type = 'UserRegistered' AND d.status = 'SENT'")
+    [ "$WELCOMED" = "0" ] || break
+    sleep 2
+  done
+  [ "$WELCOMED" = "1" ] && echo "the mail sandbox accepted one welcome email" || fail "the mail sandbox accepted one welcome email"
+else
+  [ "$(emails true)" = "0" ] && echo "no email was queued" || fail "no email was queued"
+fi
+
 step "password reset is off unless the mail sandbox was chosen (ADR-030)"
 if [ "${AUTH_PASSWORD_RESET_DELIVERY:-disabled}" = "sandbox" ]; then RESET_STATUS=202; else RESET_STATUS=503; fi
 call "$RESET_STATUS" "$BASE/api/v1/auth/password-reset/request" -H "$JSON" -d '{"email":"nobody@example.com"}' > /dev/null \

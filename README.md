@@ -6,7 +6,7 @@ A **Java 21 and Spring Boot backend** for browsing medical insurance plans, buyi
 
 [Run locally](#run-locally) · [Follow a claim](#from-approval-to-payout) · [Explore the API](docs/openapi/) · [Read the design decisions](docs/adr/README.md)
 
-**Demo scope.** The catalogue contains four plans from two fictional insurers. Amounts are in Kenyan shillings (KES). A mock provider handles payments, payouts and refunds. Notifications go to a database log that customers read through an inbox API. Password reset links go to an optional local mailbox, never to a real one. The project exposes REST APIs and Swagger UI.
+**Demo scope.** The catalogue contains four plans from two fictional insurers. Amounts are in Kenyan shillings (KES). A mock provider handles payments, payouts and refunds. Customers read notifications in an inbox API. Password reset links and short emails about new notifications are off by default and go to an optional local mailbox, never to a real one. The project exposes REST APIs and Swagger UI.
 
 ## What happens when two claims compete for the same limit?
 
@@ -94,7 +94,7 @@ Each producer records outgoing events alongside its business changes in a transa
 | [Policy](policy-service/) | Plan imports, pricing, quotes, purchases, cancellation, expiry and premium reconciliation. |
 | [Claim](claim-service/) | Eligibility checks, documents in SeaweedFS through the S3 API, staff decisions and benefit balances. |
 | [Payment](payment-service/) | Premium collection, payouts, refunds, idempotency and the transaction ledger. |
-| [Notification](notification-service/) | Event-driven notification records, and an inbox where customers read their own. |
+| [Notification](notification-service/) | Event-driven notifications in an inbox where customers read their own, with optional emails to a local mailbox. |
 
 ## Engineering decisions worth exploring
 
@@ -126,4 +126,4 @@ The [Maven build](pom.xml) runs Spotless, Checkstyle, SpotBugs, ArchUnit, unit a
 - [Operations runbook](docs/runbook.md) for service configuration, recovery and dead-letter replay.
 - [Data protection](docs/data-protection.md) and [open engineering work](docs/parking-lot.md) for deployment considerations.
 
-Use fictional data for local demonstrations. Before a public deployment, the project still needs a real payment integration, delivery channels for notifications, separate database credentials per service and access controls for the API documentation.
+Use fictional data for local demonstrations. Before a public deployment, the project still needs a real payment integration, a real email provider, separate database credentials per service and access controls for the API documentation.

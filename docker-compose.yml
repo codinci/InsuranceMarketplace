@@ -2,7 +2,7 @@
 #   infra profile: Postgres, Kafka, SeaweedFS and their one-off init jobs (daily work).
 #   full profile:  infra plus the services (auth-service, policy-service and the gateway).
 #   tools profile: optional Kafka UI.
-#   mail profile:  optional Mailpit, a local mailbox for password reset links (ADR-030).
+#   mail profile:  optional Mailpit, a local mailbox for password reset links and notification emails (ADR-030, 033).
 # Copy .env.example to .env and set the passwords before the first start.
 name: mini-insurance
 
@@ -86,7 +86,7 @@ services:
       - "127.0.0.1:8090:8080"
     mem_limit: 256m
 
-  # Catches password reset mail for local testing (ADR-030). It keeps mail in memory and relays nothing. The mailbox is
+  # Catches password reset and notification mail for local testing (ADR-030, ADR-033). It keeps mail in memory and relays nothing. The mailbox is
   # on this machine only, and SMTP is reachable only from the compose network.
   mailpit:
     image: axllent/mailpit:v1.27.4
@@ -277,7 +277,7 @@ services:
       start_period: 40s
     mem_limit: 384m
 
-  # Reads every service's events and writes the notification log (PLAN 3, M8a). Not published: customers read their own
+  # Reads every service's events and writes the customer inbox (PLAN 3, M8a). Not published: customers read their own
   # notifications through the gateway (ADR-031).
   notification-service:
     build:
@@ -296,6 +296,10 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       NOTIFICATION_JWT_JWK_SET_URI: http://auth-service:8080/.well-known/jwks.json
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Emails are off unless .env sets this to sandbox and the mail profile is running (ADR-033).
+      NOTIFICATION_EMAIL_DELIVERY: ${NOTIFICATION_EMAIL_DELIVERY:-disabled}
+      NOTIFICATION_EMAIL_SMTP_HOST: mailpit
+      NOTIFICATION_EMAIL_LINK: ${NOTIFICATION_EMAIL_LINK:-http://localhost:5173/}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health >/dev/null 2>&1 || exit 1"]
       interval: 10s

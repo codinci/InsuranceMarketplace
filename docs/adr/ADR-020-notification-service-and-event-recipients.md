@@ -1,6 +1,6 @@
 # ADR-020: notification-service, and who an event is for
 
-- **Status:** Accepted (2026-11-24). Implemented in M8a.
+- **Status:** Accepted (2026-11-24). Implemented in M8a. Points 4 and 6 amended by ADR-033 (email).
 - **Context:** notification-service has to tell a customer about what happened to them. Four events (`PolicyCancelled`, `PremiumPaid`, `PremiumFailed`, `ClaimSubmitted`) named a policy or a claim but not the customer, so a consumer could not tell who to notify. The event shapes are one of the expensive-to-change decisions (PLAN 20.6), so this was reviewed before it was changed.
 
 ## Decision

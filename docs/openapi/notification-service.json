@@ -115,7 +115,13 @@
           },
           "sentAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "When it was added to the inbox."
+          },
+          "emailedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time",
+            "description" : "When the mail server accepted a short email saying there is news. It does not say the email was delivered or read. Null if no email was sent."
           }
         }
       },

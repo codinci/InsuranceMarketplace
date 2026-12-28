@@ -38,3 +38,4 @@ When an ADR changes an earlier one, the earlier file says so in its status line,
 | [030](ADR-030-password-reset.md) | Customer password reset, delivered to a local sandbox only | Accepted (2026-12-27). Amends ADR-007. |
 | [031](ADR-031-customer-inbox.md) | Customers read their own notifications | Accepted (2026-12-27). Amends ADR-020. |
 | [032](ADR-032-browser-session-cookie.md) | Browser sessions keep the refresh token in an HttpOnly cookie | Accepted (2026-12-28). Amends ADR-007. |
+| [033](ADR-033-notification-email.md) | Emails about inbox messages, delivered to a local sandbox only | Accepted (2026-12-28). Amends ADR-020 and ADR-031. |

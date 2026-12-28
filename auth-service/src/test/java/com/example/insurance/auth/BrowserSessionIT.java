@@ -114,7 +114,7 @@ class BrowserSessionIT extends AbstractAuthIT {
     String email = newCustomer("expired");
     String cookie = cookieOf(start(email, PASSWORD, null));
     jdbc.update(
-        "UPDATE refresh_tokens SET expires_at = now() - INTERVAL '1 second' "
+        "UPDATE refresh_tokens SET expires_at = created_at - INTERVAL '1 second' "
             + "WHERE user_id = (SELECT id FROM users WHERE email = ?)",
         email);
 

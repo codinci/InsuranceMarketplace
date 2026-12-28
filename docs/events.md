@@ -36,7 +36,7 @@ Topics are created by the compose stack at start (M0b). Each topic has a `.DLT` 
 
 | Topic | Events (planned; built so far in bold) | Producer | Consumers |
 |---|---|---|---|
-| `user.events` | **UserRegistered** (M8a) | auth-service | notification-service (M8a) |
+| `user.events` | **UserRegistered** (M8a) | auth-service | notification-service (M8a; also under the group `notification-service-contacts`, ADR-033) |
 | `policy.events` | **PolicyActivated**, **PolicyCancelled**, **PolicyExpired** (M8b) | policy-service | payment-service (M4b; refunds from M8b), claim-service, notification-service (M8a) |
 | `payment.events` | **PremiumPaid**, **PremiumFailed**, **PayoutSucceeded**, **PayoutFailed**, **RefundSucceeded**, **RefundFailed** (M8b) | payment-service | policy-service (premium events, M4b), claim-service (payout events, M7), notification-service (M8a) |
 | `claim.events` | **ClaimSubmitted**, **ClaimInfoRequested**, **ClaimApproved**, **ClaimRejected** | claim-service | payment-service (`ClaimApproved`, M7), policy-service (`ClaimSubmitted`, M8b), notification-service (M8a) |
@@ -72,7 +72,7 @@ Sent when a customer registers. The aggregate id is the user id; `insurerId` is 
 }
 ```
 
-The event is written to auth-service's outbox in the registration transaction, so a registered customer is always announced and a refused registration announces nothing. Contract test: `EventPayloadContractTest.userRegisteredRoundTripsAndCarriesNoSecrets`.
+The event is written to auth-service's outbox in the registration transaction, so a registered customer is always announced and a refused registration announces nothing. notification-service keeps the address for its emails. An event can arrive again long after the registration, with the same `eventId`: auth-service's migration V5 sent every one once more (ADR-033). Contract test: `EventPayloadContractTest.userRegisteredRoundTripsAndCarriesNoSecrets`.
 
 ### PremiumPaid v1 (`payment.events`, payment-service)
 

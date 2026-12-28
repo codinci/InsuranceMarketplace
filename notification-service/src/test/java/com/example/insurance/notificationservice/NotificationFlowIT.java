@@ -12,6 +12,7 @@ import com.example.insurance.notificationservice.repository.NotificationLogRepos
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -58,6 +59,32 @@ class NotificationFlowIT extends AbstractNotificationIT {
     assertThat(log.getType()).isEqualTo("UserRegistered");
     assertThat(log.getChannel()).isEqualTo("LOG");
     assertThat(log.getBody()).doesNotContain("Amina").doesNotContain("@");
+  }
+
+  @Test
+  void withEmailOffTheAddressIsKeptForLaterAndNothingIsQueued() throws Exception {
+    UUID user = UUID.randomUUID();
+    UUID eventId = UUID.randomUUID();
+
+    publish(
+        Topics.USER_EVENTS,
+        EventTypes.USER_REGISTERED,
+        eventId,
+        user,
+        new UserRegistered(user, "later@example.com", "Amina", "Otieno"));
+
+    await("the welcome notification", () -> notifications.countByEventId(eventId) == 1);
+    await(
+        "the address",
+        () ->
+            count("customer_contacts WHERE email = 'later@example.com' AND user_id = ?", user)
+                == 1);
+    assertThat(count("email_deliveries WHERE recipient_user_id = ?", user)).isZero();
+  }
+
+  private int count(String from, UUID user) {
+    return Objects.requireNonNull(
+        jdbc.queryForObject("SELECT count(*) FROM " + from, Integer.class, user));
   }
 
   @Test
