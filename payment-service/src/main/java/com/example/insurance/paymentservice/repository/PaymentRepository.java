@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +19,9 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
   /** The caller's own payment only: another customer's id finds nothing (IDOR rule, 404). */
   Optional<Payment> findByIdAndHolderUserId(UUID id, UUID holderUserId);
+
+  /** Everything the holder paid or was paid: premiums, claim payouts and refunds. */
+  Page<Payment> findByHolderUserId(UUID holderUserId, Pageable pageable);
 
   List<Payment> findByHolderUserIdAndReferenceId(UUID holderUserId, UUID referenceId);
 

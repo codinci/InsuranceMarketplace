@@ -129,6 +129,8 @@ Buying a policy locally (`$TOKEN` is a customer's access token): `PUT /api/v1/me
 
 **The flow.** `POST /api/v1/policies` creates the policy and, in the same request, its premium in payment-service (`paymentId` in the response). The customer pays with `POST /api/v1/payments/{paymentId}/pay` and an `Idempotency-Key` header; the mock provider succeeds unless the body is `{"simulate":"FAIL"}`. payment-service publishes `PremiumPaid` on `payment.events`, policy-service activates the policy and publishes `PolicyActivated` on `policy.events`. Activation is asynchronous: poll `GET /api/v1/policies/{id}`, it normally takes one to two seconds. A policy unpaid after 24 hours is cancelled (`PolicyCancelled`, reason `UNPAID`) and its payment expires.
 
+**Listing payments.** A customer reads every premium, claim payout and refund of theirs at `GET /api/v1/payments/mine?page=0&size=20`, newest first. `GET /api/v1/payments?referenceId=<policy or claim id>` still returns the payments of one policy or claim.
+
 **Service secret (ADR-014).** policy-service gets a short-lived `SERVICE` token from auth-service with a shared secret. Both read `SERVICE_SECRET_POLICY_SERVICE` from `.env`; set it once to a long random value:
 
 ```bash

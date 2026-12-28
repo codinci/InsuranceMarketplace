@@ -16,11 +16,14 @@ import com.example.insurance.paymentservice.messaging.Topics;
 import com.example.insurance.paymentservice.provider.MockPaymentProvider;
 import com.example.insurance.paymentservice.repository.PaymentRepository;
 import com.example.insurance.paymentservice.repository.PaymentTransactionRepository;
+import com.example.insurance.paymentservice.web.PageResponse;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -182,6 +185,16 @@ public class PaymentService {
     return payments.findByHolderUserIdAndReferenceId(holderUserId, referenceId).stream()
         .map(payment -> PaymentResponse.of(payment, payment.getStatus()))
         .toList();
+  }
+
+  /** One page of the caller's payments, newest first. The id breaks ties between equal times. */
+  @Transactional(readOnly = true)
+  public PageResponse<PaymentResponse> listMine(UUID holderUserId, int page, int size) {
+    return PageResponse.of(
+        payments.findByHolderUserId(
+            holderUserId,
+            PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"))),
+        payment -> PaymentResponse.of(payment, payment.getStatus()));
   }
 
   /** Another customer's payment looks the same as a missing one (IDOR rule, 404). */

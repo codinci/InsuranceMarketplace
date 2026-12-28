@@ -796,6 +796,81 @@
           "bearerAuth" : [ ]
         } ]
       }
+    },
+    "/api/v1/payments/mine" : {
+      "get" : {
+        "tags" : [ "Payments" ],
+        "summary" : "List all my payments",
+        "description" : "Premiums, claim payouts and refunds across every policy and claim of the caller, newest first. The customer comes from the access token. While more pages follow, a policy that is not on the pages read so far may still have a payment.",
+        "operationId" : "mine",
+        "parameters" : [ {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "One page of the caller's payments",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePaymentResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid page or size (VALIDATION_FAILED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePaymentResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "No valid token (UNAUTHENTICATED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePaymentResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a customer (FORBIDDEN)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePaymentResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
     }
   },
   "components" : {
@@ -931,6 +1006,43 @@
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "PageResponsePaymentResponse" : {
+        "type" : "object",
+        "description" : "One page of results.",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "description" : "The items on this page.",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Page number, starting at 0.",
+            "example" : 0
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Requested page size.",
+            "example" : 20
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Items across all pages.",
+            "example" : 42
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of pages.",
+            "example" : 3
           }
         }
       }
