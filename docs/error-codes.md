@@ -31,13 +31,15 @@ These come from `CommonErrorHandler` and `ServletSecurityProblems`, so every ser
 | `RATE_LIMITED` | 429 | Too many attempts from this client or for this email. Retry later. |
 | `EMAIL_TAKEN` | 409 | An account already exists for this email. |
 | `CONFLICT` | 409 | A registration or update raced with another. Retry. |
-| `INVALID_REFRESH_TOKEN` | 401 | The refresh token is unknown, expired or revoked. |
+| `INVALID_REFRESH_TOKEN` | 401 | The refresh token is unknown, expired or revoked, or the password was reset after that login. |
 | `REFRESH_TOKEN_REUSED` | 401 | A rotated refresh token was used again. The whole token family is revoked. |
 | `UNAUTHENTICATED` | 401 | No valid token. |
 | `FORBIDDEN` | 403 | Not allowed for this role. |
 | `INSURER_SCOPE_VIOLATION` | 403 | A staff user tried to act for another insurer. |
 | `INSURER_REQUIRED` | 400 | An insurer admin or adjuster was created without an insurer. |
 | `INVALID_SERVICE_CREDENTIALS` | 401 | The service-to-service secret is wrong. |
+| `INVALID_RESET_TOKEN` | 400 | The password reset token is unknown, expired, replaced or already used. The same answer for all four. |
+| `PASSWORD_RESET_UNAVAILABLE` | 503 | Password reset is turned off in this environment. The same answer for every email. |
 
 ## policy-service
 

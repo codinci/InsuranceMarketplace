@@ -127,7 +127,7 @@ public class AuthService {
       throw invalidCredentials();
     }
     user.recordSuccessfulLogin();
-    return tokenResponse(user, refreshTokens.issueFirst(user.getId()));
+    return tokenResponse(user, refreshTokens.issueFirst(user.getId(), user.getPasswordVersion()));
   }
 
   @Transactional(noRollbackFor = ApiException.class)
@@ -136,6 +136,8 @@ public class AuthService {
     UserAccount user =
         users
             .findById(rotation.userId())
+            // A login made before a password reset ends here (ADR-030).
+            .filter(found -> found.getPasswordVersion() == rotation.passwordVersion())
             .orElseThrow(() ->
                 new ApiException(ErrorCode.INVALID_REFRESH_TOKEN, "Refresh token is not valid."));
     return tokenResponse(user, rotation.newToken());
@@ -161,7 +163,7 @@ public class AuthService {
     return new TokenResponse(access.value(), "Bearer", access.expiresInSeconds(), refreshToken);
   }
 
-  private static void checkPasswordLength(String password) {
+  static void checkPasswordLength(String password) {
     if (tooLongForBcrypt(password)) {
       throw new ApiException(
           ErrorCode.VALIDATION_FAILED,

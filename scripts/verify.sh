@@ -83,7 +83,7 @@ openapi_note() {
   step "OpenAPI diff"
   # Enforced inside the Maven build: each service's OpenApiSnapshotIT compares its generated spec with
   # docs/openapi/<service>.json.
-  echo "covered by OpenApiSnapshotIT in the Maven step above (auth-service, policy-service, payment-service, claim-service)"
+  echo "covered by OpenApiSnapshotIT in the Maven step above (auth-service, policy-service, payment-service, claim-service, notification-service)"
 }
 
 smoke_stage() {

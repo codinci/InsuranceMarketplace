@@ -27,7 +27,7 @@ class RefreshTokenServiceTest {
 
   @Test
   void storesTheHashNotTheRawToken() {
-    String raw = service.issueFirst(UUID.randomUUID());
+    String raw = service.issueFirst(UUID.randomUUID(), 0);
 
     ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
     verify(repository).save(saved.capture());
@@ -101,6 +101,6 @@ class RefreshTokenServiceTest {
   private static RefreshToken token(
       UUID user, UUID family, String raw, java.time.Instant expiresAt) {
     return RefreshToken.issue(
-        user, family, RefreshTokenService.hash(raw), expiresAt, TestSupport.NOW);
+        user, family, 0, RefreshTokenService.hash(raw), expiresAt, TestSupport.NOW);
   }
 }

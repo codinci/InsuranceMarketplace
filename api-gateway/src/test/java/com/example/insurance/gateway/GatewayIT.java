@@ -290,6 +290,37 @@ class GatewayIT extends AbstractGatewayIT {
   }
 
   @Test
+  void theInboxIsRoutedToTheNotificationServiceForSignedInCallersOnly() {
+    client.get().uri("/api/v1/notifications").exchange().expectStatus().isUnauthorized();
+    client
+        .get()
+        .uri("/api/v1/notifications?page=1")
+        .header("Authorization", bearer(TestTokens.valid()))
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String.class)
+        .value(body -> assertThat(body).contains("\"service\":\"notification-service\""));
+    client
+        .get()
+        .uri("/v3/api-docs/notification")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String.class)
+        .value(body -> assertThat(body).contains("\"path\":\"/v3/api-docs\""));
+  }
+
+  @Test
+  void passwordResetNeedsNoTokenButOnlyForItsTwoPosts() {
+    for (String step : new String[] {"request", "confirm"}) {
+      String path = "/api/v1/auth/password-reset/" + step;
+      client.post().uri(path).exchange().expectStatus().isOk();
+      client.get().uri(path).exchange().expectStatus().isUnauthorized();
+    }
+  }
+
+  @Test
   void internalPaymentPathsAreNotRouted() {
     client
         .post()

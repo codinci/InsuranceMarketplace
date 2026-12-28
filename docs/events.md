@@ -341,7 +341,7 @@ Skipped by design: payment-service ignores `ClaimSubmitted`, `ClaimRejected`, `C
 
 ## Consumer: notification-service (M8a, ADR-020)
 
-notification-service reads all four topics and writes one `notification_log` row per event it can address (the channel is the log row itself). It has no public API.
+notification-service reads all four topics and writes one `notification_log` row per event it can address (the channel is the log row itself). Customers read their own rows at `GET /api/v1/notifications` (ADR-031).
 
 | Event | Subject | Recipient |
 |---|---|---|

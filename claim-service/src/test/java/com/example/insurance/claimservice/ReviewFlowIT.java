@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.example.insurance.claimservice.support.FakeDocumentStorageConfig;
 import com.example.insurance.claimservice.support.TestSecurityConfig;
 import com.example.insurance.claimservice.support.TestTokens;
+import com.example.insurance.messaging.OutboxEvent;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -110,9 +111,52 @@ class ReviewFlowIT extends AbstractReviewIT {
     assertThat(uploadReceipt(customer, claimId).getResponse().getStatus()).isEqualTo(201);
     MvcResult answered = as(customer, post("/api/v1/claims/{id}/respond", claimId));
     assertThat(this.<String>read(answered, "$.status")).isEqualTo("UNDER_REVIEW");
+    MvcResult history = as(customer, get("/api/v1/claims/{id}/history", claimId));
+    assertThat(this.<Integer>read(history, "$.totalElements")).isEqualTo(5);
+    assertThat(this.<String>read(history, "$.content[4].from")).isEqualTo("INFO_REQUESTED");
+    assertThat(this.<String>read(history, "$.content[4].to")).isEqualTo("UNDER_REVIEW");
+    assertThat(this.<String>read(history, "$.content[4].actorRole")).isEqualTo("CUSTOMER");
 
     assertCode(
         as(customer, post("/api/v1/claims/{id}/respond", claimId)), 409, "INVALID_TRANSITION");
+  }
+
+  @Test
+  void aCustomerCannotMoveAnUnreviewedClaimIntoReviewByResponding() throws Exception {
+    UUID holder = UUID.randomUUID();
+    String customer = TestTokens.customer(holder);
+    String staff = adjuster(UUID.randomUUID());
+    String claimId = submitted(customer, policy(holder, unlimited()), "2000.00");
+    String claimBefore = claimAs(customer, claimId).getResponse().getContentAsString();
+    String historyBefore = historyAs(customer, claimId);
+    List<String> eventsBefore = outboxTypesOf(claimId);
+
+    assertCode(
+        as(customer, post("/api/v1/claims/{id}/respond", claimId)), 409, "INVALID_TRANSITION");
+
+    // The whole view is compared, so the status, update time and version are all unchanged.
+    assertThat(claimAs(customer, claimId).getResponse().getContentAsString())
+        .isEqualTo(claimBefore);
+    assertThat(historyAs(customer, claimId)).isEqualTo(historyBefore);
+    assertThat(outboxTypesOf(claimId)).isEqualTo(eventsBefore);
+
+    // The claim still waits for a reviewer, whose start stores the payable estimate.
+    MvcResult started = as(staff, post("/api/v1/claims/{id}/start-review", claimId));
+    assertThat(this.<String>read(started, "$.status")).isEqualTo("UNDER_REVIEW");
+    assertThat(money(started, "$.amountEligible")).isEqualByComparingTo("2000.00");
+  }
+
+  private String historyAs(String token, String claimId) throws Exception {
+    return as(token, get("/api/v1/claims/{id}/history", claimId))
+        .getResponse()
+        .getContentAsString();
+  }
+
+  private List<String> outboxTypesOf(String claimId) {
+    return outbox.findAll().stream()
+        .filter(event -> claimId.equals(event.getMessageKey()))
+        .map(OutboxEvent::getEventType)
+        .toList();
   }
 
   @Test

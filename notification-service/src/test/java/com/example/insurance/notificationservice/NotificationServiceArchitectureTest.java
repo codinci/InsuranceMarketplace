@@ -33,13 +33,14 @@ class NotificationServiceArchitectureTest {
           .because("listeners go through services, which own the transactions");
 
   @ArchTest
-  static final ArchRule NO_PUBLIC_API =
+  static final ArchRule CONTROLLERS_DO_NOT_TOUCH_PERSISTENCE =
       noClasses()
+          .that()
+          .resideInAPackage("..controller..")
           .should()
-          .beAnnotatedWith("org.springframework.web.bind.annotation.RestController")
-          .orShould()
-          .beAnnotatedWith("org.springframework.stereotype.Controller")
-          .because("notification-service has no public API (PLAN 3); a read endpoint is parked");
+          .dependOnClassesThat()
+          .resideInAnyPackage("..repository..", "..domain..")
+          .because("controllers use DTOs and services, never entities or repositories");
 
   @ArchTest
   static final ArchRule DOMAIN_DOES_NOT_KNOW_THE_WEB =

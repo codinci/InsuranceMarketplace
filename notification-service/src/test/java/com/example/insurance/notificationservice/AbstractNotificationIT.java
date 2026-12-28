@@ -2,6 +2,7 @@ package com.example.insurance.notificationservice;
 
 import com.example.insurance.events.EventEnvelope;
 import com.example.insurance.messaging.EventJson;
+import com.example.insurance.notificationservice.support.TestSecurityConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -15,10 +16,13 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -28,6 +32,8 @@ import org.testcontainers.utility.DockerImageName;
  * shared by every test class, and helpers that publish events the way the other services do.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestSecurityConfig.class)
 @ActiveProfiles("test")
 abstract class AbstractNotificationIT {
 
@@ -53,6 +59,7 @@ abstract class AbstractNotificationIT {
     registry.add("spring.kafka.consumer.properties.session.timeout.ms", () -> "10000");
   }
 
+  @Autowired protected MockMvc mockMvc;
   @Autowired protected KafkaTemplate<String, String> kafka;
 
   /** Publishes an envelope with the given event id; the aggregate id is the Kafka key. */

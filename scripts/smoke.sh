@@ -55,11 +55,12 @@ step "CORS: no origin is allowed until the frontend exists"
 call 403 "$BASE/api/v1/auth/me" -X OPTIONS -H 'Origin: http://browser.example' \
   -H 'Access-Control-Request-Method: GET' > /dev/null && echo "preflight refused" || fail "preflight refused"
 
-step "aggregated Swagger serves the auth-service, policy-service and payment-service specs"
+step "aggregated Swagger serves every service's spec"
 call 200 "$BASE/v3/api-docs/auth" | grep '"title"' >/dev/null && echo "auth spec served through the gateway" || fail "auth spec served through the gateway"
 call 200 "$BASE/v3/api-docs/policy" | grep '"policy-service"' >/dev/null && echo "policy spec served through the gateway" || fail "policy spec served through the gateway"
 call 200 "$BASE/v3/api-docs/payment" | grep '"payment-service"' >/dev/null && echo "payment spec served through the gateway" || fail "payment spec served through the gateway"
 call 200 "$BASE/v3/api-docs/claim" | grep '"claim-service"' >/dev/null && echo "claim spec served through the gateway" || fail "claim spec served through the gateway"
+call 200 "$BASE/v3/api-docs/notification" | grep '"notification-service"' >/dev/null && echo "notification spec served through the gateway" || fail "notification spec served through the gateway"
 
 step "register a policyholder"
 EMAIL="smoke.$(date +%s)@example.com"
@@ -552,7 +553,7 @@ docker compose --profile full up -d --wait policy-service > /dev/null 2>&1 \
   && echo "policy-service restarted with the default job delays" || fail "policy-service restarted with the default job delays"
 
 step "notifications: the buyer was told about registration, payment, approval, payouts, cancellation, refunds and expiry"
-# notification-service has no API, so read its log table through the compose Postgres.
+# Counted in the log table, because one inbox page may not hold every type.
 notified() {
   MSYS_NO_PATHCONV=1 docker compose --profile full exec -T postgres psql -U insurance -d notification_db -tA \
     -c "SELECT count(*) FROM notification_log WHERE recipient_user_id = '$1' AND type = '$2'" | tr -d '[:space:]'
@@ -567,6 +568,18 @@ await_notified() {
 for TYPE in UserRegistered PremiumPaid ClaimApproved PayoutFailed PayoutSucceeded PolicyCancelled RefundFailed RefundSucceeded PolicyExpired; do
   await_notified "$BUYER_ID" "$TYPE" && echo "the buyer has a $TYPE notification" || fail "the buyer has a $TYPE notification"
 done
+
+step "inbox: the buyer reads their own notifications, and nobody reads them without a token (ADR-031)"
+INBOX=$(call 200 "$BASE/api/v1/notifications?size=100" -H "Authorization: Bearer $BUYER") \
+  && printf '%s' "$INBOX" | grep '"type":"UserRegistered"' > /dev/null && echo "the inbox holds the welcome message" \
+  || fail "the inbox holds the welcome message"
+call 401 "$BASE/api/v1/notifications" > /dev/null && echo "anonymous refused" || fail "anonymous refused"
+call 403 "$BASE/api/v1/notifications" -H "Authorization: Bearer $ADMIN_TOKEN" > /dev/null && echo "staff refused" || fail "staff refused"
+
+step "password reset is off unless the mail sandbox was chosen (ADR-030)"
+if [ "${AUTH_PASSWORD_RESET_DELIVERY:-disabled}" = "sandbox" ]; then RESET_STATUS=202; else RESET_STATUS=503; fi
+call "$RESET_STATUS" "$BASE/api/v1/auth/password-reset/request" -H "$JSON" -d '{"email":"nobody@example.com"}' > /dev/null \
+  && echo "the reset request answers $RESET_STATUS" || fail "the reset request answers $RESET_STATUS"
 
 step "framework errors carry a stable code (M9a)"
 BAD=$(call 400 "$BASE/api/v1/auth/register" -H "$JSON" --data-binary '{not json') \
