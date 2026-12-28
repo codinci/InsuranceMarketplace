@@ -144,8 +144,10 @@ call 200 "$IMPORT_URL?dryRun=true" -H "$JSON" -H "Authorization: Bearer $ADMIN_T
   --data-binary "$DOC" | grep '"VALIDATED"' >/dev/null && echo "dry run passed" || fail "dry run passed"
 NEW_PLAN=$(field "$(call 201 "$IMPORT_URL" -H "$JSON" -H "Authorization: Bearer $ADMIN_TOKEN" --data-binary "$DOC")" id)
 call 404 "$BASE/api/v1/plans/$NEW_PLAN" > /dev/null && echo "draft hidden from the public" || fail "draft hidden from the public"
+call 200 "$BASE/api/v1/plans?size=100" | grep "\"id\":\"$NEW_PLAN\"" >/dev/null && fail "draft left out of all plans" || echo "draft left out of all plans"
 call 200 "$BASE/api/v1/admin/plans/$NEW_PLAN/publish" -X POST -H "Authorization: Bearer $ADMIN_TOKEN" > /dev/null && echo "published" || fail "published"
 call 200 "$BASE/api/v1/insurers/$CODE/plans" | grep "\"id\":\"$NEW_PLAN\"" >/dev/null && echo "on sale" || fail "on sale"
+call 200 "$BASE/api/v1/plans?size=100" | grep "\"id\":\"$NEW_PLAN\"" >/dev/null && echo "in the list of all plans" || fail "in the list of all plans"
 
 step "catalogue: an admin of another insurer cannot touch it"
 OTHER_EMAIL="smoke.baobab.$(date +%s)@example.com"

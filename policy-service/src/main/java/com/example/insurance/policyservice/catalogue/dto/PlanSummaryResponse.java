@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-@Schema(description = "A plan on sale, as listed for an insurer.")
+@Schema(description = "A plan on sale, as listed in the catalogue.")
 public record PlanSummaryResponse(
     @Schema(description = "Plan version id; use it for details and, from M4, quotes.") UUID id,
     @Schema(example = "ACACIA") String insurerCode,

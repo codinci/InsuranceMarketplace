@@ -4,6 +4,7 @@
 # RouteAccessIT fails when a route is missing from this file, or listed here but no longer mapped.
 GET /api/v1/insurers PUBLIC
 GET /api/v1/insurers/{}/plans PUBLIC
+GET /api/v1/plans PUBLIC
 GET /api/v1/plans/{} PUBLIC
 POST /api/v1/admin/insurers ADMIN
 POST /api/v1/admin/insurers/{}/plans/import ADMIN
