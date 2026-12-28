@@ -67,6 +67,22 @@ class GatewayIT extends AbstractGatewayIT {
   }
 
   @Test
+  void theListOfAllPlansReachesThePolicyServiceWithoutAToken() {
+    client
+        .get()
+        .uri("/api/v1/plans?page=1&size=100")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String.class)
+        .value(body ->
+            assertThat(body)
+                .contains("\"service\":\"policy-service\"")
+                .contains("\"path\":\"/api/v1/plans"));
+    client.post().uri("/api/v1/plans").exchange().expectStatus().isUnauthorized();
+  }
+
+  @Test
   void aCatalogueWriteStillNeedsAToken() {
     client
         .post()

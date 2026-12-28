@@ -98,6 +98,7 @@ policy-service seeds two fictional insurers (ACACIA, BAOBAB) with two plans each
 ```bash
 curl -s "$GATEWAY/api/v1/insurers"
 curl -s "$GATEWAY/api/v1/insurers/ACACIA/plans"
+curl -s "$GATEWAY/api/v1/plans?size=100"    # every insurer's plans on sale, in one list
 ```
 
 **Onboard an insurer with a plan document** (docs/catalogue-schema.md, "Importing and publishing"). `$TOKEN` is a platform admin's access token from `/api/v1/auth/login`:

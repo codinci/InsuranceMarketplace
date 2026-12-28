@@ -60,6 +60,21 @@ public class PublicCatalogueController {
     return browse.plansOnSale(code, PageRequest.of(page, size, Sort.by("name")));
   }
 
+  @GetMapping("/plans")
+  @SecurityRequirements
+  @Operation(
+      summary = "List every plan on sale",
+      description =
+          "Published plans of active insurers whose sale period includes today, by insurer name and"
+              + " then plan name. The same plans as the lists of each insurer, in one list.")
+  @ApiResponse(responseCode = "200", description = "One page of plans")
+  @ApiResponse(responseCode = "400", description = "Bad paging (VALIDATION_FAILED)")
+  public PageResponse<PlanSummaryResponse> allPlans(
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+    return browse.allPlansOnSale(page, size);
+  }
+
   @GetMapping("/plans/{planId}")
   @SecurityRequirements
   @Operation(

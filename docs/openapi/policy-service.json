@@ -1019,6 +1019,59 @@
         } ]
       }
     },
+    "/api/v1/plans" : {
+      "get" : {
+        "tags" : [ "Catalogue" ],
+        "summary" : "List every plan on sale",
+        "description" : "Published plans of active insurers whose sale period includes today, by insurer name and then plan name. The same plans as the lists of each insurer, in one list.",
+        "operationId" : "allPlans",
+        "parameters" : [ {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "One page of plans",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePlanSummaryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad paging (VALIDATION_FAILED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePlanSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
+      }
+    },
     "/api/v1/plans/{planId}" : {
       "get" : {
         "tags" : [ "Catalogue" ],
@@ -2188,6 +2241,120 @@
           }
         }
       },
+      "ModuleSummary" : {
+        "type" : "object",
+        "description" : "A module and its option codes.",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "example" : "OUTPATIENT"
+          },
+          "mandatory" : {
+            "type" : "boolean",
+            "description" : "Always included when true."
+          },
+          "options" : {
+            "type" : "array",
+            "example" : [ "OP-40K", "OP-80K" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "PageResponsePlanSummaryResponse" : {
+        "type" : "object",
+        "description" : "One page of results.",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "description" : "The items on this page.",
+            "items" : {
+              "$ref" : "#/components/schemas/PlanSummaryResponse"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Page number, starting at 0.",
+            "example" : 0
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Requested page size.",
+            "example" : 20
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Items across all pages.",
+            "example" : 42
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of pages.",
+            "example" : 3
+          }
+        }
+      },
+      "PlanSummaryResponse" : {
+        "type" : "object",
+        "description" : "A plan on sale, as listed in the catalogue.",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Plan version id; use it for details and, from M4, quotes."
+          },
+          "insurerCode" : {
+            "type" : "string",
+            "example" : "ACACIA"
+          },
+          "productCode" : {
+            "type" : "string",
+            "example" : "MEDICAL"
+          },
+          "productName" : {
+            "type" : "string",
+            "example" : "Acacia Medical"
+          },
+          "code" : {
+            "type" : "string",
+            "example" : "STANDARD"
+          },
+          "name" : {
+            "type" : "string",
+            "example" : "Acacia Standard"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 1
+          },
+          "currency" : {
+            "type" : "string",
+            "example" : "KES"
+          },
+          "saleFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "saleTo" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "Open-ended when null."
+          },
+          "modules" : {
+            "type" : "array",
+            "description" : "Modules and the codes of their options.",
+            "items" : {
+              "$ref" : "#/components/schemas/ModuleSummary"
+            }
+          }
+        }
+      },
       "AgeRangeView" : {
         "type" : "object",
         "description" : "An inclusive age range.",
@@ -2525,120 +2692,6 @@
             "format" : "int32",
             "description" : "Number of pages.",
             "example" : 3
-          }
-        }
-      },
-      "ModuleSummary" : {
-        "type" : "object",
-        "description" : "A module and its option codes.",
-        "properties" : {
-          "code" : {
-            "type" : "string",
-            "example" : "OUTPATIENT"
-          },
-          "mandatory" : {
-            "type" : "boolean",
-            "description" : "Always included when true."
-          },
-          "options" : {
-            "type" : "array",
-            "example" : [ "OP-40K", "OP-80K" ],
-            "items" : {
-              "type" : "string"
-            }
-          }
-        }
-      },
-      "PageResponsePlanSummaryResponse" : {
-        "type" : "object",
-        "description" : "One page of results.",
-        "properties" : {
-          "content" : {
-            "type" : "array",
-            "description" : "The items on this page.",
-            "items" : {
-              "$ref" : "#/components/schemas/PlanSummaryResponse"
-            }
-          },
-          "page" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "Page number, starting at 0.",
-            "example" : 0
-          },
-          "size" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "Requested page size.",
-            "example" : 20
-          },
-          "totalElements" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Items across all pages.",
-            "example" : 42
-          },
-          "totalPages" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "Number of pages.",
-            "example" : 3
-          }
-        }
-      },
-      "PlanSummaryResponse" : {
-        "type" : "object",
-        "description" : "A plan on sale, as listed for an insurer.",
-        "properties" : {
-          "id" : {
-            "type" : "string",
-            "format" : "uuid",
-            "description" : "Plan version id; use it for details and, from M4, quotes."
-          },
-          "insurerCode" : {
-            "type" : "string",
-            "example" : "ACACIA"
-          },
-          "productCode" : {
-            "type" : "string",
-            "example" : "MEDICAL"
-          },
-          "productName" : {
-            "type" : "string",
-            "example" : "Acacia Medical"
-          },
-          "code" : {
-            "type" : "string",
-            "example" : "STANDARD"
-          },
-          "name" : {
-            "type" : "string",
-            "example" : "Acacia Standard"
-          },
-          "version" : {
-            "type" : "integer",
-            "format" : "int32",
-            "example" : 1
-          },
-          "currency" : {
-            "type" : "string",
-            "example" : "KES"
-          },
-          "saleFrom" : {
-            "type" : "string",
-            "format" : "date"
-          },
-          "saleTo" : {
-            "type" : "string",
-            "format" : "date",
-            "description" : "Open-ended when null."
-          },
-          "modules" : {
-            "type" : "array",
-            "description" : "Modules and the codes of their options.",
-            "items" : {
-              "$ref" : "#/components/schemas/ModuleSummary"
-            }
           }
         }
       },

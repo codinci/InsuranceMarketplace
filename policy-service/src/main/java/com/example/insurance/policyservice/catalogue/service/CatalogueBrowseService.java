@@ -16,7 +16,13 @@ import com.example.insurance.policyservice.exception.ApiException;
 import com.example.insurance.policyservice.exception.ErrorCode;
 import com.example.insurance.policyservice.web.PageResponse;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +70,30 @@ public class CatalogueBrowseService {
     return PageResponse.of(
         plans.findOnSale(insurer.getId(), today, pageable),
         plan -> PlanViews.summary(plan, stored.document(plan).plan(), insurer, product(plan)));
+  }
+
+  /** The plans on sale of every active insurer. Each page takes a fixed number of queries. */
+  @Transactional(readOnly = true)
+  public PageResponse<PlanSummaryResponse> allPlansOnSale(int page, int size) {
+    Page<PlanVersion> found = plans.findAllOnSale(calendar.today(), PageRequest.of(page, size));
+    Map<UUID, Insurer> insurersById =
+        insurers.findAllById(ids(found, PlanVersion::getInsurerId)).stream()
+            .collect(Collectors.toMap(Insurer::getId, Function.identity()));
+    Map<UUID, InsuranceProduct> productsById =
+        products.findAllById(ids(found, PlanVersion::getProductId)).stream()
+            .collect(Collectors.toMap(InsuranceProduct::getId, Function.identity()));
+    return PageResponse.of(
+        found,
+        plan ->
+            PlanViews.summary(
+                plan,
+                stored.document(plan).plan(),
+                insurersById.get(plan.getInsurerId()),
+                productsById.get(plan.getProductId())));
+  }
+
+  private static Set<UUID> ids(Page<PlanVersion> plans, Function<PlanVersion, UUID> id) {
+    return plans.stream().map(id).collect(Collectors.toSet());
   }
 
   @Transactional(readOnly = true)

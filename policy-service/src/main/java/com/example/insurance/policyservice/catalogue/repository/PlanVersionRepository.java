@@ -35,4 +35,19 @@ public interface PlanVersionRepository
       """)
   Page<PlanVersion> findOnSale(
       @Param("insurerId") UUID insurerId, @Param("day") LocalDate day, Pageable pageable);
+
+  /**
+   * The same plans for every active insurer: by insurer name, then plan name. Codes and ids settle
+   * equal names, so pages never repeat or skip a plan. {@code pageable} must not sort.
+   */
+  @Query(
+      """
+      select p from PlanVersion p join Insurer i on i.id = p.insurerId
+      where i.status = com.example.insurance.policyservice.catalogue.domain.InsurerStatus.ACTIVE
+        and p.status = com.example.insurance.policyservice.catalogue.domain.PlanStatus.PUBLISHED
+        and p.saleFrom <= :day
+        and (p.saleTo is null or p.saleTo >= :day)
+      order by i.name, i.code, p.name, p.id
+      """)
+  Page<PlanVersion> findAllOnSale(@Param("day") LocalDate day, Pageable pageable);
 }
