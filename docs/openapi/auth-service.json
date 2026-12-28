@@ -10,6 +10,9 @@
     "description" : "Generated server url"
   } ],
   "tags" : [ {
+    "name" : "Browser session",
+    "description" : "Login that survives a page reload, without exposing the refresh token."
+  }, {
     "name" : "Password reset",
     "description" : "Recovery of a customer's password by an emailed link."
   }, {
@@ -69,6 +72,167 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ServiceTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session" : {
+      "post" : {
+        "tags" : [ "Browser session" ],
+        "summary" : "Start a browser session",
+        "description" : "Logs in like POST /api/v1/auth/login, but puts the refresh token in an HttpOnly cookie and leaves it out of the body. A session this browser already had ends.",
+        "operationId" : "startSession",
+        "parameters" : [ {
+          "name" : "X-Session-Request",
+          "in" : "header",
+          "description" : "Any value. Shows that the call comes from the app itself.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Logged in, and the cookie is set",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Validation failed (code VALIDATION_FAILED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Wrong email or password (code INVALID_CREDENTIALS)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "X-Session-Request missing, or a cross-site request (code CSRF_REJECTED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "423" : {
+            "description" : "Account locked after repeated failures (code ACCOUNT_LOCKED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many attempts (code RATE_LIMITED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "Browser session" ],
+        "summary" : "End the browser session",
+        "description" : "Revokes the login and removes the cookie. Idempotent: without a session it also returns 204.",
+        "operationId" : "endSession",
+        "parameters" : [ {
+          "name" : "X-Session-Request",
+          "in" : "header",
+          "description" : "Any value. Shows that the call comes from the app itself.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Logged out"
+          },
+          "403" : {
+            "description" : "X-Session-Request missing, or a cross-site request (code CSRF_REJECTED)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/session/refresh" : {
+      "post" : {
+        "tags" : [ "Browser session" ],
+        "summary" : "Continue a browser session",
+        "description" : "Reads the refresh token from the cookie and replaces both tokens. A page calls it when it loads and before the access token expires. If the answer is lost, the same cookie works again for 30 seconds. Any other reuse ends the session.",
+        "operationId" : "refreshSession",
+        "parameters" : [ {
+          "name" : "X-Session-Request",
+          "in" : "header",
+          "description" : "Any value. Shows that the call comes from the app itself.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "New access token, and the cookie is replaced",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "No cookie, or its token is invalid, expired or reused (INVALID_REFRESH_TOKEN, REFRESH_TOKEN_REUSED). The cookie is removed",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "X-Session-Request missing, or a cross-site request (code CSRF_REJECTED)",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
                 }
               }
             }
@@ -489,6 +653,45 @@
           }
         }
       },
+      "LoginRequest" : {
+        "type" : "object",
+        "description" : "Email and password login.",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "example" : "ama@example.com",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "maxLength" : 72,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email", "password" ]
+      },
+      "SessionResponse" : {
+        "type" : "object",
+        "description" : "A new access token. The refresh token is in an HttpOnly cookie.",
+        "properties" : {
+          "accessToken" : {
+            "type" : "string",
+            "description" : "Keep it in memory only."
+          },
+          "tokenType" : {
+            "type" : "string",
+            "example" : "Bearer"
+          },
+          "expiresIn" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Seconds until the access token expires.",
+            "example" : 900
+          }
+        }
+      },
       "RegisterRequest" : {
         "type" : "object",
         "description" : "Self-registration for a policyholder.",
@@ -615,25 +818,6 @@
           }
         },
         "required" : [ "newPassword", "token" ]
-      },
-      "LoginRequest" : {
-        "type" : "object",
-        "description" : "Email and password login.",
-        "properties" : {
-          "email" : {
-            "type" : "string",
-            "format" : "email",
-            "example" : "ama@example.com",
-            "maxLength" : 254,
-            "minLength" : 0
-          },
-          "password" : {
-            "type" : "string",
-            "maxLength" : 72,
-            "minLength" : 0
-          }
-        },
-        "required" : [ "email", "password" ]
       },
       "CreateStaffRequest" : {
         "type" : "object",

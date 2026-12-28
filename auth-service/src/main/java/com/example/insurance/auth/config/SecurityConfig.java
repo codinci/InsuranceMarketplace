@@ -27,6 +27,8 @@ public class SecurityConfig {
 
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    // Only the session endpoints read a cookie, and SessionController refuses cross-site calls to
+    // them (ADR-032). Everything else needs a token that a browser never adds by itself.
     http.csrf(csrf -> csrf.disable())
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -37,10 +39,14 @@ public class SecurityConfig {
                     "/api/v1/auth/login",
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/logout",
+                    "/api/v1/auth/session",
+                    "/api/v1/auth/session/refresh",
                     "/api/v1/auth/password-reset/request",
                     "/api/v1/auth/password-reset/confirm")
                 .permitAll()
                 .requestMatchers(HttpMethod.POST, "/internal/service-token")
+                .permitAll()
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/auth/session")
                 .permitAll()
                 .requestMatchers(
                     HttpMethod.GET,

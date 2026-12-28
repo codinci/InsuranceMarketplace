@@ -32,6 +32,20 @@ class GatewayCorsIT extends AbstractGatewayIT {
         .valueEquals("Access-Control-Allow-Origin", "http://app.example");
   }
 
+  /** Another origin must never reach the endpoints that read the refresh cookie (ADR-032). */
+  @Test
+  void aConfiguredOriginStillCannotUseABrowserSession() {
+    client
+        .options()
+        .uri("/api/v1/auth/session/refresh")
+        .header("Origin", "http://app.example")
+        .header("Access-Control-Request-Method", "POST")
+        .header("Access-Control-Request-Headers", "X-Session-Request")
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+  }
+
   @Test
   void anUnlistedOriginIsStillRefused() {
     client

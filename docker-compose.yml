@@ -180,6 +180,8 @@ services:
       AUTH_JWT_PRIVATE_KEY_BASE64: ${AUTH_JWT_PRIVATE_KEY_BASE64}
       AUTH_SEED_PLATFORM_ADMIN_EMAIL: ${AUTH_SEED_PLATFORM_ADMIN_EMAIL:-}
       AUTH_SEED_PLATFORM_ADMIN_PASSWORD: ${AUTH_SEED_PLATFORM_ADMIN_PASSWORD:-}
+      # Refresh cookie of browser sessions (ADR-032). Turn off only for a browser that refuses it on http://localhost.
+      AUTH_SESSION_COOKIE_SECURE: ${AUTH_SESSION_COOKIE_SECURE:-true}
       # Password reset is off unless .env sets this to sandbox and the mail profile is running (ADR-030).
       AUTH_PASSWORD_RESET_DELIVERY: ${AUTH_PASSWORD_RESET_DELIVERY:-disabled}
       AUTH_PASSWORD_RESET_SMTP_HOST: mailpit

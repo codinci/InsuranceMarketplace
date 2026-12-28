@@ -33,6 +33,7 @@ These come from `CommonErrorHandler` and `ServletSecurityProblems`, so every ser
 | `CONFLICT` | 409 | A registration or update raced with another. Retry. |
 | `INVALID_REFRESH_TOKEN` | 401 | The refresh token is unknown, expired or revoked, or the password was reset after that login. |
 | `REFRESH_TOKEN_REUSED` | 401 | A rotated refresh token was used again. The whole token family is revoked. |
+| `CSRF_REJECTED` | 403 | A browser session request came without the `X-Session-Request` header or from another site. |
 | `UNAUTHENTICATED` | 401 | No valid token. |
 | `FORBIDDEN` | 403 | Not allowed for this role. |
 | `INSURER_SCOPE_VIOLATION` | 403 | A staff user tried to act for another insurer. |

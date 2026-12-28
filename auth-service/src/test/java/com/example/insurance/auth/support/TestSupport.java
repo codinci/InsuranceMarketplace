@@ -44,7 +44,8 @@ public final class TestSupport {
         new AuthProperties.Token(Duration.ofMinutes(15), Duration.ofDays(7)),
         new AuthProperties.Jwt(ISSUER, KEY_ID, null, true, null),
         new AuthProperties.Login(5, Duration.ofMinutes(15), 20, 10),
-        new AuthProperties.PlatformAdminSeed(null, null));
+        new AuthProperties.PlatformAdminSeed(null, null),
+        new AuthProperties.Session(true, Duration.ofSeconds(30)));
   }
 
   public static JwtEncoder encoder() {

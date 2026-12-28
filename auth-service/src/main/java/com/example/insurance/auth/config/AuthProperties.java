@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * constructor, so every value is final and nothing can change after startup.
  */
 @ConfigurationProperties(prefix = "auth")
-public record AuthProperties(Token token, Jwt jwt, Login login, PlatformAdminSeed seed) {
+public record AuthProperties(
+    Token token, Jwt jwt, Login login, PlatformAdminSeed seed, Session session) {
 
   public AuthProperties {
     // Spring binds a group whose values are all empty as null. "No seed" is the same as an empty
@@ -47,6 +48,13 @@ public record AuthProperties(Token token, Jwt jwt, Login login, PlatformAdminSee
       Duration lockDuration,
       int attemptsPerMinutePerIp,
       int attemptsPerMinutePerEmail) {}
+
+  /**
+   * Browser sessions (ADR-032). {@code cookieSecure} is off only for local development in a browser
+   * that refuses secure cookies on http://localhost. {@code retryWindow} is how long a replaced
+   * token is still accepted when its replacement never reached the browser.
+   */
+  public record Session(boolean cookieSecure, Duration retryWindow) {}
 
   /** First platform admin. Created at startup when the email is set and no such user exists. */
   public record PlatformAdminSeed(String platformAdminEmail, String platformAdminPassword) {}

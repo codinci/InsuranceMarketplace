@@ -155,6 +155,26 @@ class GatewayIT extends AbstractGatewayIT {
   }
 
   @Test
+  void aBrowserSessionNeedsNoAccessTokenAndItsCookieReachesAuthService() {
+    client
+        .post()
+        .uri("/api/v1/auth/session/refresh")
+        .header("X-Session-Request", "1")
+        .header("Sec-Fetch-Site", "same-origin")
+        .cookie("refresh_session", "opaque")
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    assertThat(AUTH.lastHeader("Cookie")).isEqualTo("refresh_session=opaque");
+    assertThat(AUTH.lastHeader("X-Session-Request")).isEqualTo("1");
+    assertThat(AUTH.lastHeader("Sec-Fetch-Site")).isEqualTo("same-origin");
+    client.post().uri("/api/v1/auth/session").exchange().expectStatus().isOk();
+    client.delete().uri("/api/v1/auth/session").exchange().expectStatus().isOk();
+    client.get().uri("/api/v1/auth/session").exchange().expectStatus().isUnauthorized();
+  }
+
+  @Test
   void internalPathsAreNotRoutedForAnAnonymousCallerEither() {
     // The gateway has no route for /internal, so the answer is 404 whether or not a token is sent.
     client

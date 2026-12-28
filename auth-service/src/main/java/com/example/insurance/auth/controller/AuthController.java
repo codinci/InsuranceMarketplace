@@ -89,7 +89,7 @@ public class AuthController {
           "Revokes the refresh token's login. Idempotent: an unknown token also returns 204.")
   @ApiResponse(responseCode = "204", description = "Logged out")
   public void logout(@Valid @RequestBody RefreshRequest request) {
-    authService.logout(request);
+    authService.logout(request.refreshToken());
   }
 
   @GetMapping("/me")
