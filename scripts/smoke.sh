@@ -493,6 +493,10 @@ call 409 "$BASE/api/v1/payments/$REFUND_ID/retry-refund" -X POST -H "Authorizati
   | grep '"REFUND_NOT_RETRYABLE"' >/dev/null && echo "a paid refund cannot be retried again" || fail "a paid refund cannot be retried again"
 call 200 "$BASE/api/v1/payments?referenceId=$POLICY_ID" -H "Authorization: Bearer $BUYER" | grep '"referenceType":"REFUND"' >/dev/null \
   && echo "the buyer sees the refund next to the premium" || fail "the buyer sees the refund next to the premium"
+call 200 "$BASE/api/v1/payments/mine?size=100" -H "Authorization: Bearer $BUYER" | grep "\"id\":\"$REFUND_ID\"" >/dev/null \
+  && echo "the refund is in the list of all the buyer's payments" || fail "the refund is in the list of all the buyer's payments"
+call 200 "$BASE/api/v1/payments/mine" -H "Authorization: Bearer $OTHER_BUYER" | grep '"totalElements":0' >/dev/null \
+  && echo "another customer's list does not have it" || fail "another customer's list does not have it"
 
 step "expiry: a paid policy whose cover has ended expires, and claim-service sees it"
 # No purchase can start in the past, so this step buys and pays a policy, then moves its cover back a year in

@@ -6,6 +6,7 @@ POST /internal/payments SERVICE
 GET /internal/payments/premiums/unsettled SERVICE
 PUT /internal/payments/premiums/{}/settlement SERVICE
 GET /api/v1/payments CUSTOMER
+GET /api/v1/payments/mine CUSTOMER
 GET /api/v1/payments/{} CUSTOMER
 POST /api/v1/payments/{}/pay CUSTOMER
 GET /api/v1/payments/payouts ADMIN
