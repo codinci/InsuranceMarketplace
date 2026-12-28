@@ -244,9 +244,9 @@ The cookie is `Secure`. Use `http://localhost`, not `127.0.0.1`, when the client
 
 **Replaying a dead letter.** As for premiums (see Payments above): fix the cause, then run the replay for the service that failed (ADR-019). The inbox and the unique payout row make a repeat harmless.
 
-## Notifications (M8a)
+## Notifications and email (M8a, ADR-033)
 
-**What it does.** notification-service reads `user.events`, `policy.events`, `payment.events` and `claim.events` and writes one row per event in `notification_log` (database `notification_db`). The channel is the row itself. A customer reads their own notifications at `GET /api/v1/notifications?page=0&size=20` through the gateway, newest first (ADR-031). Staff have no inbox.
+**What it does.** notification-service reads `user.events`, `policy.events`, `payment.events` and `claim.events` and writes one row per event in `notification_log` (database `notification_db`). That row is the customer's inbox message. A customer reads their own notifications at `GET /api/v1/notifications?page=0&size=20` through the gateway, newest first (ADR-031). Staff have no inbox.
 
 **Look at what was sent:**
 
@@ -254,9 +254,29 @@ The cookie is `Secure`. Use `http://localhost`, not `127.0.0.1`, when the client
 MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d notification_db -c "SELECT type, recipient_user_id, subject, sent_at FROM notification_log ORDER BY sent_at DESC LIMIT 20"
 ```
 
-**If a customer says they got nothing.** Check, in order: that the event exists on its topic (see "Look at the events" above); that `docker compose logs notification-service` has a line `Notification ... sent to user ...` for it; a line `names no recipient` means the event is from before M8a and has no holder id (nothing to send); the `<topic>.DLT` topic for a message the service gave up on, then replay it (ADR-019). An event applied twice shows once in `notification_log`, because the event id is unique.
+**If a customer says they got nothing.** Check, in order: that the event exists on its topic (see "Look at the events" above); that `docker compose logs notification-service` has a line `Notification ... added to the inbox of user ...` for it; a line `names no recipient` means the event is from before M8a and has no holder id (nothing to send); the `<topic>.DLT` topic for a message the service gave up on, then replay it (ADR-019). An event applied twice shows once in `notification_log`, because the event id is unique.
 
-**A new consumer reads history.** On first start, notification-service reads each topic from the beginning, so it sends a notification for every old event that names a customer. Events from before M8a are skipped.
+**A new consumer reads history.** On first start, notification-service reads each topic from the beginning, so it adds an inbox message for every old event that names a customer. Events from before M8a are skipped. Events older than 24 hours are never emailed.
+
+**Email is off by default.** The inbox works the same either way. To try it locally, set `NOTIFICATION_EMAIL_DELIVERY=sandbox` in `.env` and start the stack with the mail profile:
+
+```bash
+docker compose --profile full --profile mail up -d
+```
+
+Emails go to the Mailpit mailbox at http://localhost:18025, as password reset links do, and nowhere else. Use fictional addresses. Each one says which part of the account has news and links to the inbox at `NOTIFICATION_EMAIL_LINK` (default `http://localhost:5173/`). Only messages that reach the inbox after email was turned on are emailed.
+
+**Look at the emails.** `SENT` means the mail server accepted it, not that anyone received it. `EXPIRED` means it could not be sent within 24 hours of its event.
+
+```bash
+MSYS_NO_PATHCONV=1 docker compose exec -T postgres psql -U insurance -d notification_db -c "SELECT n.type, d.status, d.attempts, d.next_attempt_at, d.sent_at FROM email_deliveries d JOIN notification_log n ON n.id = d.notification_id ORDER BY n.sent_at DESC LIMIT 20"
+```
+
+**An email stays `PENDING`.** With attempts, the mail server refused it or is down: the log has `The email for notification ... was not sent` with the kind of failure. Start the mail profile; the next try comes within 15 minutes. With no attempts, the customer's address is missing. Look for their id in `customer_contacts`, for a `no address` line in the log, and for their registration in `user.events` or `user.events.DLT`.
+
+**notification-service does not start and names `notification.email`.** The mail host must be `localhost` or `mailpit`, and the link must be a plain web address. This is deliberate: no setting can send real mail.
+
+**Upgrading a stack that has customers.** On its first start after the upgrade, auth-service sends every customer's registration once more, so that notification-service learns the addresses. Nobody is emailed about it. Upgrade both services together: Kafka keeps these events for 7 days by default.
 
 ## Cancellation, refunds and expiry (M8b)
 

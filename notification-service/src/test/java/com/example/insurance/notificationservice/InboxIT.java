@@ -39,7 +39,8 @@ class InboxIT extends AbstractNotificationIT {
     assertThat(JsonPath.<Integer>read(body, "$.totalElements")).isEqualTo(2);
     assertThat(JsonPath.<java.util.Map<String, Object>>read(body, "$.content[0]"))
         .as("no internal ids or recipient")
-        .containsOnlyKeys("id", "type", "subject", "body", "sentAt");
+        .containsOnlyKeys("id", "type", "subject", "body", "sentAt", "emailedAt")
+        .containsEntry("emailedAt", null);
   }
 
   @Test

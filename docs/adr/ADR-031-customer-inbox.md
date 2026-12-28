@@ -1,6 +1,6 @@
 # ADR-031: Customers read their own notifications
 
-- **Status:** Accepted (2026-12-27). Amends ADR-020 point 4 (notification-service had no public API).
+- **Status:** Accepted (2026-12-27). Amends ADR-020 point 4 (notification-service had no public API). Points 2 and 5 amended by ADR-033 (`emailedAt`).
 - **Context:** notification-service records what each customer was told, but only its database could show it. The frontend needs an inbox.
 
 ## Decision

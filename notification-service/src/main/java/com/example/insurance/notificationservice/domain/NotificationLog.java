@@ -8,14 +8,15 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One notification that was "sent". The channel is a stub in v1: the row is the delivery. The body
- * never holds a name, an email address or any other personal data, only the recipient's id.
+ * One message in a customer's inbox. The row is the delivery; an email about it is a separate row
+ * (ADR-033). The body never holds a name, an email address or any other personal data, only the
+ * recipient's id.
  */
 @Entity
 @Table(name = "notification_log")
 public class NotificationLog {
 
-  /** The only channel in v1: the log row itself. */
+  /** The inbox: the log row itself. */
   public static final String CHANNEL_LOG = "LOG";
 
   @Id private UUID id;
