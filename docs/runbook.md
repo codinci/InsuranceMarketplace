@@ -193,6 +193,22 @@ Without it, the fallback answers 503 `POLICY_UNAVAILABLE` whenever the read mode
 
 **Limits on the totals.** Running totals are in `benefit_utilisation` and what each claim reserved is in `claim_reservations` (claim_db). A reservation stays in place while a claim is PAYOUT_FAILED, because the money is still owed (ADR-018). `UtilisationService.release` can give a reservation back, but nothing calls it yet; it is parked.
 
+## Password reset (ADR-030)
+
+**It is off by default.** Both endpoints answer 503 `PASSWORD_RESET_UNAVAILABLE`. To try it locally, set `AUTH_PASSWORD_RESET_DELIVERY=sandbox` in `.env` and start the stack with the mail profile:
+
+```bash
+docker compose --profile full --profile mail up -d
+```
+
+Ask for a link, then open the mailbox at http://localhost:18025 (`MAILPIT_HOST_PORT` changes the port). Use fictional addresses. Mailpit keeps mail in memory and forwards nothing. The link opens the frontend at `AUTH_PASSWORD_RESET_LINK` (default `http://localhost:5173/`).
+
+**auth-service does not start and names `auth.password-reset`.** The mail host must be `localhost` or `mailpit`, and the link must be a plain web address. This is deliberate: no setting can send real mail.
+
+**No message arrived.** The answer is 202 whether or not a customer has that email, so check the address first. Staff accounts get no message. `A password reset link could not be sent` in the auth-service log means Mailpit is not reachable; start the mail profile and ask again. An email can ask three times in 15 minutes.
+
+**After a reset** every earlier login ends when its access token expires, at most 15 minutes later.
+
 ## Payouts (M7)
 
 **The flow.** Approving a claim leaves it PAYOUT_PENDING. payment-service pays it through the mock provider and claim-service moves it to PAID, normally within one or two seconds. If the claim stays PAYOUT_PENDING, check that payment-service is running and look in `claim.events.DLT` and `payment.events.DLT`.
@@ -207,7 +223,7 @@ Without it, the fallback answers 503 `POLICY_UNAVAILABLE` whenever the read mode
 
 ## Notifications (M8a)
 
-**What it does.** notification-service reads `user.events`, `policy.events`, `payment.events` and `claim.events` and writes one row per event in `notification_log` (database `notification_db`). It has no public API and is not routed by the gateway. The channel is the row itself.
+**What it does.** notification-service reads `user.events`, `policy.events`, `payment.events` and `claim.events` and writes one row per event in `notification_log` (database `notification_db`). The channel is the row itself. A customer reads their own notifications at `GET /api/v1/notifications?page=0&size=20` through the gateway, newest first (ADR-031). Staff have no inbox.
 
 **Look at what was sent:**
 

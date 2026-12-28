@@ -212,6 +212,11 @@ public class ClaimService {
   @Transactional
   public Claim respond(UUID userId, UUID claimId) {
     Claim claim = owned(userId, claimId);
+    // The machine also allows SUBMITTED to UNDER_REVIEW, but only a reviewer may start a review.
+    if (claim.getStatus() != ClaimStatus.INFO_REQUESTED) {
+      throw new ApiException(
+          ErrorCode.INVALID_TRANSITION, "No information was requested for this claim.");
+    }
     Instant now = clock.instant();
     ClaimStatus from = claim.moveTo(ClaimStatus.UNDER_REVIEW, now);
     recordChange(

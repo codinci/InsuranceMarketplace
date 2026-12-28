@@ -35,3 +35,5 @@ When an ADR changes an earlier one, the earlier file says so in its status line,
 | [027](ADR-027-premium-reconciliation.md) | Premium reconciliation | Accepted (2026-12-26). Amends ADR-021 for policies that never took effect. |
 | [028](ADR-028-claim-evidence-before-refund.md) | claim-service confirms the claim count before a refund | Accepted (2026-12-26). Amends ADR-021. |
 | [029](ADR-029-parallel-ci.md) | CI runs the full gate on parallel runners | Accepted (2026-12-26). Amends ADR-004 (how G3 runs). |
+| [030](ADR-030-password-reset.md) | Customer password reset, delivered to a local sandbox only | Accepted (2026-12-27). Amends ADR-007. |
+| [031](ADR-031-customer-inbox.md) | Customers read their own notifications | Accepted (2026-12-27). Amends ADR-020. |

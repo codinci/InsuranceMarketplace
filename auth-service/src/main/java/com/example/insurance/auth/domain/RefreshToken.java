@@ -26,6 +26,10 @@ public class RefreshToken {
   @Column(name = "token_hash", nullable = false, unique = true, length = 64)
   private String tokenHash;
 
+  /** The user's password version when this login was made (ADR-030). */
+  @Column(name = "password_version", nullable = false)
+  private int passwordVersion;
+
   @Column(name = "expires_at", nullable = false)
   private Instant expiresAt;
 
@@ -40,11 +44,17 @@ public class RefreshToken {
   }
 
   public static RefreshToken issue(
-      UUID userId, UUID familyId, String tokenHash, Instant expiresAt, Instant now) {
+      UUID userId,
+      UUID familyId,
+      int passwordVersion,
+      String tokenHash,
+      Instant expiresAt,
+      Instant now) {
     RefreshToken token = new RefreshToken();
     token.id = UUID.randomUUID();
     token.userId = userId;
     token.familyId = familyId;
+    token.passwordVersion = passwordVersion;
     token.tokenHash = tokenHash;
     token.expiresAt = expiresAt;
     token.createdAt = now;
@@ -71,6 +81,10 @@ public class RefreshToken {
 
   public UUID getFamilyId() {
     return familyId;
+  }
+
+  public int getPasswordVersion() {
+    return passwordVersion;
   }
 
   public String getTokenHash() {

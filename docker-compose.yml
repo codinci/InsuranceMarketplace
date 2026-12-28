@@ -2,6 +2,7 @@
 #   infra profile: Postgres, Kafka, SeaweedFS and their one-off init jobs (daily work).
 #   full profile:  infra plus the services (auth-service, policy-service and the gateway).
 #   tools profile: optional Kafka UI.
+#   mail profile:  optional Mailpit, a local mailbox for password reset links (ADR-030).
 # Copy .env.example to .env and set the passwords before the first start.
 name: mini-insurance
 
@@ -84,6 +85,17 @@ services:
     ports:
       - "127.0.0.1:8090:8080"
     mem_limit: 256m
+
+  # Catches password reset mail for local testing (ADR-030). It keeps mail in memory and relays nothing. The mailbox is
+  # on this machine only, and SMTP is reachable only from the compose network.
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    profiles: [mail]
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:${MAILPIT_HOST_PORT:-18025}:8025"
+    mem_limit: 64m
 
   seaweedfs:
     image: chrislusf/seaweedfs:4.54
@@ -168,6 +180,10 @@ services:
       AUTH_JWT_PRIVATE_KEY_BASE64: ${AUTH_JWT_PRIVATE_KEY_BASE64}
       AUTH_SEED_PLATFORM_ADMIN_EMAIL: ${AUTH_SEED_PLATFORM_ADMIN_EMAIL:-}
       AUTH_SEED_PLATFORM_ADMIN_PASSWORD: ${AUTH_SEED_PLATFORM_ADMIN_PASSWORD:-}
+      # Password reset is off unless .env sets this to sandbox and the mail profile is running (ADR-030).
+      AUTH_PASSWORD_RESET_DELIVERY: ${AUTH_PASSWORD_RESET_DELIVERY:-disabled}
+      AUTH_PASSWORD_RESET_SMTP_HOST: mailpit
+      AUTH_PASSWORD_RESET_LINK: ${AUTH_PASSWORD_RESET_LINK:-http://localhost:5173/}
       # policy-service presents this secret to get SERVICE tokens for internal calls (ADR-014).
       AUTH_SERVICE_SECRET_POLICY_SERVICE: ${SERVICE_SECRET_POLICY_SERVICE}
       # claim-service presents its own secret for the policy fallback (ADR-014, M5a).
@@ -259,8 +275,8 @@ services:
       start_period: 40s
     mem_limit: 384m
 
-  # Reads every service's events and writes the notification log (PLAN 3, M8a). No public API and nothing routed through
-  # the gateway; the log is read from its database.
+  # Reads every service's events and writes the notification log (PLAN 3, M8a). Not published: customers read their own
+  # notifications through the gateway (ADR-031).
   notification-service:
     build:
       context: .
@@ -276,6 +292,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification_db
       SPRING_DATASOURCE_USERNAME: insurance
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      NOTIFICATION_JWT_JWK_SET_URI: http://auth-service:8080/.well-known/jwks.json
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health >/dev/null 2>&1 || exit 1"]

@@ -26,11 +26,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class RefreshTokenService {
 
   private static final int TOKEN_BYTES = 32;
+  private static final SecureRandom RANDOM = new SecureRandom();
 
   private final RefreshTokenRepository repository;
   private final AuthProperties properties;
   private final Clock clock;
-  private final SecureRandom random = new SecureRandom();
 
   public RefreshTokenService(
       RefreshTokenRepository repository, AuthProperties properties, Clock clock) {
@@ -39,13 +39,16 @@ public class RefreshTokenService {
     this.clock = clock;
   }
 
-  /** The result of a rotation: the owner and the replacement token. */
-  public record Rotation(UUID userId, String newToken) {}
+  /**
+   * The result of a rotation: the owner, the password version of the login and the replacement
+   * token.
+   */
+  public record Rotation(UUID userId, int passwordVersion, String newToken) {}
 
   /** Starts a new family for a fresh login. Returns the raw token, which is shown once. */
   @Transactional
-  public String issueFirst(UUID userId) {
-    return issue(userId, UUID.randomUUID());
+  public String issueFirst(UUID userId, int passwordVersion) {
+    return issue(userId, UUID.randomUUID(), passwordVersion);
   }
 
   /**
@@ -69,8 +72,9 @@ public class RefreshTokenService {
       throw new ApiException(ErrorCode.INVALID_REFRESH_TOKEN, "Refresh token has expired.");
     }
     stored.revoke(now);
-    String replacement = issue(stored.getUserId(), stored.getFamilyId());
-    return new Rotation(stored.getUserId(), replacement);
+    String replacement =
+        issue(stored.getUserId(), stored.getFamilyId(), stored.getPasswordVersion());
+    return new Rotation(stored.getUserId(), stored.getPasswordVersion(), replacement);
   }
 
   /**
@@ -87,15 +91,25 @@ public class RefreshTokenService {
     repository.findByFamilyId(familyId).forEach(token -> token.revoke(now));
   }
 
-  private String issue(UUID userId, UUID familyId) {
-    byte[] bytes = new byte[TOKEN_BYTES];
-    random.nextBytes(bytes);
-    String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+  private String issue(UUID userId, UUID familyId, int passwordVersion) {
+    String raw = newRawToken();
     Instant now = clock.instant();
     repository.save(
         RefreshToken.issue(
-            userId, familyId, hash(raw), now.plus(properties.token().refreshTtl()), now));
+            userId,
+            familyId,
+            passwordVersion,
+            hash(raw),
+            now.plus(properties.token().refreshTtl()),
+            now));
     return raw;
+  }
+
+  /** 32 random bytes in base64url: safe in a URL and impossible to guess. */
+  static String newRawToken() {
+    byte[] bytes = new byte[TOKEN_BYTES];
+    RANDOM.nextBytes(bytes);
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 
   /** SHA-256 of the raw token, as lowercase hex. A database leak does not reveal usable tokens. */

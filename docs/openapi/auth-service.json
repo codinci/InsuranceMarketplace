@@ -10,6 +10,9 @@
     "description" : "Generated server url"
   } ],
   "tags" : [ {
+    "name" : "Password reset",
+    "description" : "Recovery of a customer's password by an emailed link."
+  }, {
     "name" : "Auth",
     "description" : "Registration, login, token refresh and logout for policyholders and staff."
   }, {
@@ -159,6 +162,73 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password-reset/request" : {
+      "post" : {
+        "tags" : [ "Password reset" ],
+        "summary" : "Ask for a reset link",
+        "description" : "The answer is the same whether or not a customer account has this email. A new link replaces the previous one. Staff accounts cannot be recovered here.",
+        "operationId" : "request",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted. A link is sent if the account exists"
+          },
+          "400" : {
+            "description" : "Validation failed (code VALIDATION_FAILED)"
+          },
+          "429" : {
+            "description" : "Too many requests (code RATE_LIMITED)"
+          },
+          "503" : {
+            "description" : "Password reset is turned off here (code PASSWORD_RESET_UNAVAILABLE)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password-reset/confirm" : {
+      "post" : {
+        "tags" : [ "Password reset" ],
+        "summary" : "Set a new password",
+        "description" : "Uses up the token, ends every earlier login of the account and clears a lockout. Access tokens already issued stay valid until they expire, at most 15 minutes later. It does not log in.",
+        "operationId" : "confirm",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordResetConfirmation"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Password changed"
+          },
+          "400" : {
+            "description" : "The token is unknown, expired or already used (code INVALID_RESET_TOKEN), or validation failed (code VALIDATION_FAILED), which does not use up the token"
+          },
+          "409" : {
+            "description" : "The account changed at the same time (code CONFLICT). The token still works"
+          },
+          "429" : {
+            "description" : "Too many requests (code RATE_LIMITED)"
+          },
+          "503" : {
+            "description" : "Password reset is turned off here (code PASSWORD_RESET_UNAVAILABLE)"
           }
         }
       }
@@ -511,6 +581,40 @@
             "type" : "string"
           }
         }
+      },
+      "PasswordResetRequest" : {
+        "type" : "object",
+        "description" : "Asks for a password reset link.",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "example" : "ama@example.com",
+            "maxLength" : 254,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email" ]
+      },
+      "PasswordResetConfirmation" : {
+        "type" : "object",
+        "description" : "Sets a new password with the token from a reset link.",
+        "properties" : {
+          "token" : {
+            "type" : "string",
+            "description" : "The token from the link. It works once.",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "newPassword" : {
+            "type" : "string",
+            "description" : "At least 12 and at most 72 characters (72 bytes in UTF-8).",
+            "example" : "correct horse battery",
+            "maxLength" : 72,
+            "minLength" : 12
+          }
+        },
+        "required" : [ "newPassword", "token" ]
       },
       "LoginRequest" : {
         "type" : "object",

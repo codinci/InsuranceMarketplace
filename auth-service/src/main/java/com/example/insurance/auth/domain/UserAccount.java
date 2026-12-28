@@ -42,6 +42,10 @@ public class UserAccount {
   @Column(name = "locked_until")
   private Instant lockedUntil;
 
+  /** Counts password changes. A login made with an earlier password cannot be renewed. */
+  @Column(name = "password_version", nullable = false)
+  private int passwordVersion;
+
   @Version private long version;
 
   @Column(name = "created_at", nullable = false)
@@ -93,6 +97,14 @@ public class UserAccount {
     lockedUntil = null;
   }
 
+  /** Sets a new password, clears a lockout and ends every login made with an earlier password. */
+  public void changePassword(String newPasswordHash) {
+    passwordHash = newPasswordHash;
+    passwordVersion++;
+    failedLoginCount = 0;
+    lockedUntil = null;
+  }
+
   public boolean isLockedAt(Instant now) {
     return lockedUntil != null && lockedUntil.isAfter(now);
   }
@@ -107,6 +119,10 @@ public class UserAccount {
 
   public String getPasswordHash() {
     return passwordHash;
+  }
+
+  public int getPasswordVersion() {
+    return passwordVersion;
   }
 
   public String getFirstName() {

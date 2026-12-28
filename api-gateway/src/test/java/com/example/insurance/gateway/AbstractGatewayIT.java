@@ -25,6 +25,7 @@ public abstract class AbstractGatewayIT {
   static final StubUpstream AUTH = StubUpstream.start("auth-service").withJwks(TestTokens.jwks());
   static final StubUpstream POLICY = StubUpstream.start("policy-service");
   static final StubUpstream PAYMENT = StubUpstream.start("payment-service");
+  static final StubUpstream NOTIFICATION = StubUpstream.start("notification-service");
 
   static {
     REDIS.start();
@@ -35,6 +36,7 @@ public abstract class AbstractGatewayIT {
     registry.add("GATEWAY_AUTH_URI", AUTH::uri);
     registry.add("GATEWAY_POLICY_URI", POLICY::uri);
     registry.add("GATEWAY_PAYMENT_URI", PAYMENT::uri);
+    registry.add("GATEWAY_NOTIFICATION_URI", NOTIFICATION::uri);
     registry.add("GATEWAY_JWT_JWK_SET_URI", () -> AUTH.uri() + "/.well-known/jwks.json");
     registry.add("spring.data.redis.host", REDIS::getHost);
     registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
